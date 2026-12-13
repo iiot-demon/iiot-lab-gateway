@@ -91,3 +91,32 @@ printf '{"x":0.1,"y":0.2,"z":9.7,"seq":1}' | nc -u -w1 192.168.0.62 5005
 On the Pi, use `sudo tcpdump -ni wlan0 udp port 5005` to confirm packets are actually arriving. Changing the sender to a Wi-Fi hotspot requires updating `UDP_BIND_IP` and the phone destination IP.
 
 **Do not expose MQTT 1883 or UDP 5005 through your home router.**
+
+## Optional outbound cloud telemetry bridge
+
+After deploying `iiot-lab-cloud` on a separate IT host, configure the cloud MQTT broker to listen on an IP the Pi can reach from its Wi-Fi uplink. The initial version uses anonymous plaintext MQTT, so restrict this to a controlled network. Do not port-forward it.
+
+On the Pi, edit the **remote** file:
+
+```bash
+sudo nano /opt/iiot-lab-gateway/config/gateway.env
+```
+
+Append or update:
+
+```dotenv
+CLOUD_MQTT_HOST=192.168.0.166
+CLOUD_MQTT_PORT=1884
+```
+
+From Debian's gateway checkout:
+
+```bash
+git pull --ff-only
+ANSIBLE_TIMEOUT=60 ansible-playbook -i ansible/inventory.ini ansible/playbooks/deploy.yml -K
+ANSIBLE_TIMEOUT=60 ansible-playbook -i ansible/inventory.ini ansible/playbooks/cloud-forwarder.yml -K
+```
+
+The first playbook updates the Pi's source files but does not enable the cloud profile. The second explicitly starts the `cloud-forwarder` container. It subscribes to the Pi broker `factory/ot/#` and republishes only those messages to the cloud broker; it never exposes Modbus ports or forwards cloud commands to the PLC. No OT NAT configuration is necessary, because the outbound path uses Pi `wlan0`.
+
+See the cloud repo's [integration guide](https://github.com/iiot-demon/iiot-lab-cloud/blob/main/docs/integration.md).

@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class StructureTests(unittest.TestCase):
     def test_three_services(self):
         config = yaml.safe_load((ROOT / "compose.yaml").read_text())
-        self.assertEqual({"broker", "modbus-collector", "wifi-accelerometer"}, set(config["services"]))
+        self.assertEqual({"broker", "modbus-collector", "wifi-accelerometer", "cloud-forwarder"}, set(config["services"]))
+        self.assertEqual(["cloud"], config["services"]["cloud-forwarder"]["profiles"])
         self.assertIn("MQTT_BIND_IP", config["services"]["broker"]["ports"][0])
         self.assertIn("UDP_BIND_IP", config["services"]["wifi-accelerometer"]["ports"][0])
 

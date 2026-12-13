@@ -1,0 +1,50 @@
+---
+- name: Start optional outbound process telemetry forwarder to simulated IT cloud
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require existing nonblank cloud broker host in Pi gateway.env
+      ansible.builtin.command:
+        argv: [grep, -Eq, '^CLOUD_MQTT_HOST=[^[:space:]]+', "{{ gateway_deploy_dir }}/config/gateway.env"]
+      changed_when: false
+
+    - name: Enable the explicit cloud profile, only forward factory OT telemetry
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --env-file
+          - "{{ gateway_deploy_dir }}/config/gateway.env"
+          - -f
+          - "{{ gateway_deploy_dir }}/compose.yaml"
+          - --profile
+          - cloud
+          - up
+          - -d
+          - --build
+          - cloud-forwarder
+
+    - name: Check that the cloud forwarder container is running
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --env-file
+          - "{{ gateway_deploy_dir }}/config/gateway.env"
+          - -f
+          - "{{ gateway_deploy_dir }}/compose.yaml"
+          - --profile
+          - cloud
+          - ps
+          - --status
+          - running
+          - --services
+      register: current_cloud_services
+      changed_when: false
+
+    - name: Assert forwarder is up
+      ansible.builtin.assert:
+        that:
+          - "'cloud-forwarder' in current_cloud_services.stdout_lines"
+        fail_msg: "Check cloud-forwarder logs and ensure cloud broker reachable over Pi wlan0."

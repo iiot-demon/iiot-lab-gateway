@@ -50,5 +50,22 @@ services:
       broker:
         condition: service_healthy
 
+  # Cloud integration is OFF by default. It only forwards process telemetry
+  # OUTBOUND via Pi wlan0; it does not accept cloud-to-PLC commands.
+  cloud-forwarder:
+    profiles: [cloud]
+    build:
+      context: ./services
+    command: ["python", "-u", "cloud_forwarder.py"]
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      CLOUD_MQTT_HOST: "${CLOUD_MQTT_HOST:-}"
+      CLOUD_MQTT_PORT: "${CLOUD_MQTT_PORT:-1884}"
+    depends_on:
+      broker:
+        condition: service_healthy
+
 volumes:
   mqtt-data:

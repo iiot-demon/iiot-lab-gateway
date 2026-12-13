@@ -1,0 +1,32 @@
+---
+- name: Install gateway host utilities without modifying WLAN routing
+  hosts: gateway
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Install non-network-switching lab utilities
+      ansible.builtin.apt:
+        name:
+          - python3
+          - tcpdump
+          - ethtool
+          - nftables
+          - dnsmasq-base
+          - mosquitto-clients
+          - curl
+        update_cache: true
+        state: present
+
+    - name: Confirm NetworkManager is already present
+      ansible.builtin.command:
+        argv: [nmcli, --version]
+      changed_when: false
+
+    - name: Confirm Docker Compose is already present
+      ansible.builtin.command:
+        argv: [docker, compose, version]
+      changed_when: false
+
+    - name: Explain bootstrap scope
+      ansible.builtin.debug:
+        msg: "Bootstrap deliberately does not install/replace Docker Engine, switch wlan0 to AP, or modify SSH configuration."

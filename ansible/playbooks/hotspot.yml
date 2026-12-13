@@ -1,0 +1,36 @@
+---
+- name: Add optional Android hotspot on a second physical Wi-Fi interface
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ensure hotspot is explicitly authorized and uses a separate radio
+      ansible.builtin.assert:
+        that:
+          - gateway_allow_hotspot_changes | bool
+          - gateway_ap_interface != gateway_uplink_interface
+          - gateway_hotspot_password is defined
+          - (gateway_hotspot_password | default('')) | length >= 8
+        fail_msg: "Use a separate USB Wi-Fi interface and pass password via Ansible Vault, never in Git."
+
+    - name: Install hotspot configuration script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../scripts/configure-hotspot.sh"
+        dest: /usr/local/sbin/iiot-configure-hotspot
+        mode: '0750'
+
+    - name: Verify the second Wi-Fi interface exists
+      ansible.builtin.command:
+        argv: [ip, link, show, "{{ gateway_ap_interface }}"]
+      changed_when: false
+
+    - name: Configure hotspot (preserve wlan0)
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/iiot-configure-hotspot, --apply]
+      environment:
+        AP_IFACE: "{{ gateway_ap_interface }}"
+        UPLINK_IFACE: "{{ gateway_uplink_interface }}"
+        AP_SSID: "{{ gateway_ap_ssid }}"
+        AP_IP: "{{ gateway_ap_address }}"
+        HOTSPOT_PASSWORD: "{{ gateway_hotspot_password }}"
+      no_log: true

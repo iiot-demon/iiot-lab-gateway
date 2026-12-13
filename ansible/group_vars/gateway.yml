@@ -1,0 +1,11 @@
+# This profile never changes WLAN management/uplink connectivity.
+gateway_deploy_dir: /opt/iiot-lab-gateway
+gateway_uplink_interface: wlan0
+gateway_ot_interface: eth0
+gateway_ot_address: 192.168.10.1/24
+gateway_ap_interface: wlan1
+gateway_ap_ssid: IIOT-LAB
+gateway_ap_address: 192.168.20.1/24
+# Explicit consent flags: playbooks refuse network changes without these.
+gateway_allow_router_changes: false
+gateway_allow_hotspot_changes: false

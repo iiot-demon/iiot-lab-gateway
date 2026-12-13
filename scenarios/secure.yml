@@ -1,0 +1,13 @@
+name: secure
+status: planned_not_deployable
+must_implement:
+  - management_and_ot_network_zone_separation
+  - IoT_network_hotspot_with_validated_access_policy
+  - mqtt_tls_authentication_acl
+  - restrict_modbus_to_gateway_collector
+  - gateway_egress_approvals
+  - suricata_traffic_visibility_and_rules
+  - wazuh_cloud_enrollment_custom_rules_and_sca
+  - Android_payload_authentication_and_anti_replay
+  - runtime_end_to_end_and_security_tests
+note: A/B OS update and hardware redundancy deliberately outside project scope.

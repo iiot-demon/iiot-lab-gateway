@@ -1,0 +1,56 @@
+---
+- name: Inspect Raspberry Pi gateway without changing network
+  hosts: gateway
+  gather_facts: true
+  tasks:
+    - name: Require Linux
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['system'] == 'Linux'
+
+    - name: Read current Wi-Fi uplink IPv4
+      ansible.builtin.command:
+        argv: [ip, -4, -o, addr, show, dev, "{{ gateway_uplink_interface }}"]
+      register: wlan_address
+      changed_when: false
+
+    - name: Require management/uplink IPv4 connectivity before deployment
+      ansible.builtin.assert:
+        that:
+          - "'inet ' in wlan_address.stdout"
+          - gateway_uplink_interface != gateway_ot_interface
+        fail_msg: "Uplink wlan0 missing an IP. Do not change routing from this playbook."
+
+    - name: Check uplink route
+      ansible.builtin.command:
+        argv: [ip, -4, route, show, default]
+      register: default_routes
+      changed_when: false
+
+    - name: Check OT interface address
+      ansible.builtin.command:
+        argv: [ip, -4, -o, addr, show, dev, "{{ gateway_ot_interface }}"]
+      register: ot_address
+      changed_when: false
+
+    - name: Check Docker Compose already exists
+      ansible.builtin.command:
+        argv: [docker, compose, version]
+      register: docker_compose_version
+      changed_when: false
+
+    - name: Inspect NetworkManager interfaces
+      ansible.builtin.command:
+        argv: [nmcli, device, status]
+      register: nm_devices
+      changed_when: false
+
+    - name: Show read-only preflight results
+      ansible.builtin.debug:
+        msg:
+          - "Uplink (do not change): {{ wlan_address.stdout }}"
+          - "OT: {{ ot_address.stdout }}"
+          - "Default routes: {{ default_routes.stdout }}"
+          - "Docker: {{ docker_compose_version.stdout }}"
+          - "NetworkManager: {{ nm_devices.stdout_lines }}"
+          - "NOTE: previously observed >90% packet loss; fix Ethernet before enabling OT routing."

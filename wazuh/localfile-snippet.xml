@@ -1,0 +1,6 @@
+<!-- PLACE INSIDE the Wazuh agent's existing <ossec_config> element on Pi.
+     Agent installation/enrollment is intentionally NOT performed by baseline. -->
+<localfile>
+  <log_format>json</log_format>
+  <location>/opt/iiot-lab-gateway/runtime/security/events.jsonl</location>
+</localfile>

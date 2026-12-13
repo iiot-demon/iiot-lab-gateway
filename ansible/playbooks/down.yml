@@ -1,0 +1,9 @@
+---
+- name: Stop gateway containers without destroying broker volumes
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Stop Compose project
+      ansible.builtin.command:
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", down]

@@ -1,0 +1,26 @@
+name: insecure
+status: deployable_with_prerequisites
+gateway:
+  management_interface: wlan0
+  management_ip: DHCP
+  ot_interface: eth0
+  ot_gateway_cidr: 192.168.10.1/24
+  upstream: wlan0
+  ot_router: NetworkManager ipv4.method=shared
+  android: existing_home_wifi_or_optional_second_radio
+apps:
+  mqtt:
+    encryption: none
+    authentication: anonymous
+  modbus:
+    polling: read_only
+    host: 192.168.10.3
+    ports: [15020, 15021, 15030, 15031]
+  accelerometer:
+    protocol: udp_json
+    port: 5005
+    authentication: none
+scope:
+  - controlled_lab_only
+  - never_public_port_forward
+  - dont_modify_wlan0_management

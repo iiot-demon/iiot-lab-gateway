@@ -1,0 +1,59 @@
+---
+- name: Deploy Scenario 1 gateway applications, no host network mutation
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create gateway deployment directories
+      ansible.builtin.file:
+        path: "{{ gateway_deploy_dir }}/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - ""
+        - services
+        - mosquitto
+        - config
+        - runtime
+        - runtime/security
+
+    - name: Copy Docker Compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../compose.yaml"
+        dest: "{{ gateway_deploy_dir }}/compose.yaml"
+        mode: '0644'
+
+    - name: Copy container service source
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../services/"
+        dest: "{{ gateway_deploy_dir }}/services/"
+        mode: '0644'
+        directory_mode: '0755'
+
+    - name: Copy insecure Mosquitto policy
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../mosquitto/insecure.conf"
+        dest: "{{ gateway_deploy_dir }}/mosquitto/insecure.conf"
+        mode: '0644'
+
+    - name: Install template environmental config only if absent
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../config/gateway.env.example"
+        dest: "{{ gateway_deploy_dir }}/config/gateway.env"
+        mode: '0600'
+        force: false
+
+    - name: Validate Compose YAML and local environment
+      ansible.builtin.command:
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", config, --quiet]
+      changed_when: false
+
+    - name: Start gateway containers (no wlan0/network-manager changes)
+      ansible.builtin.command:
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", up, -d, --build]
+      register: deploy_result
+      changed_when: "'Started' in deploy_result.stderr or 'Created' in deploy_result.stderr or 'Recreated' in deploy_result.stderr or 'Built' in deploy_result.stderr"
+
+    - name: Show deployment result
+      ansible.builtin.debug:
+        var: deploy_result.stderr_lines

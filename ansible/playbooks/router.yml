@@ -1,0 +1,40 @@
+---
+- name: Configure OT NAT only when explicitly approved
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require explicit router-change approval
+      ansible.builtin.assert:
+        that:
+          - gateway_allow_router_changes | bool
+          - gateway_uplink_interface != gateway_ot_interface
+        fail_msg: "Pass -e gateway_allow_router_changes=true only after verifying stable Ethernet and Wi-Fi SSH management."
+
+    - name: Install OT router script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../scripts/configure-ot-router.sh"
+        dest: /usr/local/sbin/iiot-configure-ot-router
+        mode: '0750'
+
+    - name: Inspect intended OT change without applying
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/iiot-configure-ot-router, --check]
+      environment:
+        OT_IFACE: "{{ gateway_ot_interface }}"
+        UPLINK_IFACE: "{{ gateway_uplink_interface }}"
+        OT_CIDR: "{{ gateway_ot_address }}"
+      changed_when: false
+
+    - name: Activate NetworkManager shared IPv4 on OT interface
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/iiot-configure-ot-router, --apply]
+      environment:
+        OT_IFACE: "{{ gateway_ot_interface }}"
+        UPLINK_IFACE: "{{ gateway_uplink_interface }}"
+        OT_CIDR: "{{ gateway_ot_address }}"
+
+    - name: Print live WAN uplink information after change
+      ansible.builtin.command:
+        argv: [ip, -4, route, show, default]
+      changed_when: false

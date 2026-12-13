@@ -1,0 +1,54 @@
+name: iiot-gateway-s1
+services:
+  broker:
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/insecure.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+    ports:
+      - "${MQTT_BIND_IP:-192.168.10.1}:1883:1883/tcp"
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "iiot/health", "-m", "ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  modbus-collector:
+    build:
+      context: ./services
+    command: ["python", "-u", "modbus_collector.py"]
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      OT_HOST: "${OT_HOST:-192.168.10.3}"
+      OT_TEMPERATURE_PORT: "${OT_TEMPERATURE_PORT:-15020}"
+      OT_LEVEL_PORT: "${OT_LEVEL_PORT:-15021}"
+      OT_HEATER_PORT: "${OT_HEATER_PORT:-15030}"
+      OT_VALVE_PORT: "${OT_VALVE_PORT:-15031}"
+      OT_POLL_SECONDS: "${OT_POLL_SECONDS:-2}"
+    depends_on:
+      broker:
+        condition: service_healthy
+
+  wifi-accelerometer:
+    build:
+      context: ./services
+    command: ["python", "-u", "udp_receiver.py"]
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      UDP_PORT: "5005"
+    ports:
+      - "${UDP_BIND_IP:-127.0.0.1}:5005:5005/udp"
+    volumes:
+      - ./runtime/security:/var/log/iiot-security
+    depends_on:
+      broker:
+        condition: service_healthy
+
+volumes:
+  mqtt-data:

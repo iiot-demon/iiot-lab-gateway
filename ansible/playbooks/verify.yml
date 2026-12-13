@@ -1,0 +1,27 @@
+---
+- name: Verify Raspberry Pi gateway container stack
+  hosts: gateway
+  become: true
+  gather_facts: false
+  tasks:
+    - name: List running Compose services
+      ansible.builtin.command:
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", ps, --status, running, --services]
+      register: running_services
+      changed_when: false
+
+    - name: Require all three services to be running
+      ansible.builtin.assert:
+        that:
+          - item in running_services.stdout_lines
+        fail_msg: "Missing gateway service {{ item }}; check docker compose logs"
+      loop: [broker, modbus-collector, wifi-accelerometer]
+
+    - name: Test MQTT accepts local publication
+      ansible.builtin.command:
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", exec, -T, broker, mosquitto_pub, -h, "127.0.0.1", -t, iiot/verification, -m, ok]
+      changed_when: false
+
+    - name: Report available services
+      ansible.builtin.debug:
+        var: running_services.stdout_lines

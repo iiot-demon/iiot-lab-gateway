@@ -1,0 +1,9 @@
+.env
+config/gateway.env
+config/private.env
+*.vault.yml
+__pycache__/
+*.pyc
+.pytest_cache/
+runtime/
+.envrc

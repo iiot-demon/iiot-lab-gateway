@@ -1,8 +1,10 @@
 # Deployment on Raspberry Pi (Scenario 1)
 
-## Existing Pi configuration
+## Controller and addressing
 
-- SSH management: `ssh yhwach@192.168.0.62` via **existing Wi-Fi `wlan0`**. The address is DHCP and may change.
+- **Primary Ansible controller:** Debian VM at `192.168.10.3/24` (VirtualBox Ethernet bridged to host `eno2`).
+- **Primary management:** from Debian `ssh yhwach@192.168.10.1`, reaching Pi `eth0` over the OT Ethernet segment.
+- **Secondary emergency/recovery management:** Pi `wlan0` on home Wi-Fi, currently `192.168.0.62`. This IP is DHCP and may change. The playbooks never modify `wlan0`.
 - Pi OT port: `eth0` at `192.168.10.1/24` once stable.
 - Arch Ethernet: `eno2` at `192.168.10.2/24`.
 - Debian VM: `192.168.10.3/24` on a VirtualBox NIC bridged onto Arch's `eno2`.
@@ -10,7 +12,7 @@
 
 **Known blocker:** prior capture showed intermittent ARP and ~90–98% ping loss between Pi and Arch. Fix cable/interface IP instability before OT deployment tests. NAT won't solve Layer 2 loss.
 
-## Direct on the Pi
+## Direct on the Pi (optional development/debugging)
 
 ```bash
 ssh yhwach@192.168.0.62
@@ -40,24 +42,37 @@ Run services:
 
 The MQTT listener is published on `192.168.10.1:1883` by default, not on all LAN interfaces; UDP is published on `192.168.0.62:5005` initially. Docker needs these IPs assigned to the Pi before deployment or it will reject the port mappings.
 
-## Ansible from Arch (optional)
+## Ansible from Debian (primary)
+
+Clone `iiot-lab-gateway` onto Debian next to `iiot-lab-infra` (the Pi does not need a Git clone when deployed via Ansible).
 
 ```bash
+# On Debian VM:
+cd ~/iiot-project
+git clone https://github.com/iiot-demon/iiot-lab-gateway.git
+cd iiot-lab-gateway
 cp ansible/inventory.example.ini ansible/inventory.ini
+
+# Test the direct Ethernet management link:
+ssh yhwach@192.168.10.1
+ansible -i ansible/inventory.ini gateway -m ping
+
 ansible-playbook -i ansible/inventory.ini ansible/playbooks/preflight.yml
 ansible-playbook -i ansible/inventory.ini ansible/playbooks/bootstrap.yml -K
 ansible-playbook -i ansible/inventory.ini ansible/playbooks/deploy.yml -K
 ansible-playbook -i ansible/inventory.ini ansible/playbooks/verify.yml -K
 ```
 
-To explicitly enable router changes (only after link diagnostics):
+Ensure Debian already has Ansible installed, the bridged NIC is `192.168.10.3/24`, SSH is allowed on Pi `eth0`, and the link no longer has the severe packet loss previously observed. No NAT/default gateway is required for same-subnet SSH. For a detailed checklist see [debian-controller.md](debian-controller.md).
+
+To explicitly enable router changes **from Debian** (only after link diagnostics, with working Wi-Fi recovery SSH):
 
 ```bash
 ansible-playbook -i ansible/inventory.ini ansible/playbooks/router.yml -K \
   -e gateway_allow_router_changes=true
 ```
 
-If running as an Ansible-managed deployment, it creates `/opt/iiot-lab-gateway/config/gateway.env` **only if missing**; edit that remote private file on the Pi for your actual OT and Wi-Fi IP addresses. Note that direct local checkout and Ansible-managed deployment are separate paths; don't run two gateways simultaneously.
+Ansible creates `/opt/iiot-lab-gateway/config/gateway.env` **only if missing**; edit that remote private file on the Pi for your actual OT and Wi-Fi IP addresses before starting the services. The Ansible controller does not need to modify the Pi's Wi-Fi configuration. Note that direct local checkout and Ansible-managed deployment are separate paths; don't run two gateways simultaneously.
 
 ## Telemetry check
 

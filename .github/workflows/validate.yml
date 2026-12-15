@@ -19,14 +19,19 @@ jobs:
       - name: Check Ansible playbook syntax
         run: |
           for playbook in ansible/playbooks/*.yml; do
-            ansible-playbook -i ansible/inventory.example.ini --syntax-check "$playbook"
+            if [[ "$playbook" == */local-lifecycle.yml ]]; then
+              ansible-playbook -i ansible/inventory.local.ini --syntax-check "$playbook"
+            else
+              ansible-playbook -i ansible/inventory.example.ini --syntax-check "$playbook"
+            fi
           done
       - name: Compile Python
         run: python -m compileall -q services
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Check shell syntax
-        run: bash -n lab.sh scripts/*.sh
+        run: |
+          for script in lab.sh scripts/*.sh; do bash -n "$script"; done
       - name: Check Compose syntax
         run: docker compose --env-file config/gateway.env.example -f compose.yaml config --quiet
       - name: Build ARM-independent Python service image

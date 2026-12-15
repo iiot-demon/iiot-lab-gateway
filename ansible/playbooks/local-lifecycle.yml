@@ -1,0 +1,74 @@
+---
+- name: Manage the Raspberry Pi checkout locally
+  hosts: gateway_local
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    checkout: "{{ playbook_dir }}/../.."
+    base_packages: [iproute2, jq, tcpdump, ethtool, nftables, dnsmasq-base, mosquitto-clients, curl]
+  tasks:
+    - name: Validate lifecycle operation
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.system == 'Linux'
+          - ansible_facts.os_family == 'Debian'
+          - lifecycle_layer in ['app', 'base', 'ovs']
+          - lifecycle_action in ['verify', 'up', 'down']
+          - lifecycle_layer == 'app' or lifecycle_action != 'down' or lifecycle_confirmation | default('') == '--confirm-network-down'
+
+    - name: Require existing NetworkManager and Docker Compose before base changes
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [nmcli, general, status]
+        - [docker, compose, version]
+        - [docker, info]
+      changed_when: false
+      when: lifecycle_layer == 'base' and lifecycle_action == 'up'
+
+    - name: Install base diagnostic packages (no Docker or NM replacement)
+      ansible.builtin.apt:
+        name: "{{ base_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: lifecycle_layer == 'base' and lifecycle_action == 'up'
+
+    - name: Install Open vSwitch when explicitly requested
+      ansible.builtin.apt:
+        name: openvswitch-switch
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: lifecycle_layer == 'ovs' and lifecycle_action == 'up'
+
+    - name: Ensure Open vSwitch daemon is running
+      ansible.builtin.service:
+        name: openvswitch-switch
+        state: started
+        enabled: true
+      when: lifecycle_layer == 'ovs' and lifecycle_action == 'up'
+
+    - name: Execute lifecycle action
+      ansible.builtin.command:
+        argv:
+          - bash
+          - "{{ checkout }}/scripts/{{ lifecycle_layer }}-lifecycle.sh"
+          - "{{ lifecycle_action }}"
+          - "{{ lifecycle_confirmation | default('') }}"
+      environment:
+        SSH_CONNECTION: "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION') }}"
+        SSH_CLIENT: "{{ lookup('ansible.builtin.env', 'SSH_CLIENT') }}"
+      register: result
+      changed_when: "'[CHANGED]' in result.stdout"
+      failed_when: false
+
+    - name: Report lifecycle output
+      ansible.builtin.debug:
+        msg: "{{ result.stdout_lines + result.stderr_lines }}"
+
+    - name: Fail if operation did not succeed
+      ansible.builtin.assert:
+        that: result.rc == 0
+        fail_msg: "Lifecycle action failed (exit {{ result.rc }}). See diagnostics above."

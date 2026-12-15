@@ -15,6 +15,6 @@ Scenario 1 is deliberately vulnerable **inside a physically controlled lab**.
 
 **Deliberate safeguards:** initial deployment does not disable SSH authentication, flush firewall rules, expose MQTT to all interfaces, or allow inbound port forwarding from the internet. This protects your existing management connection and home network while still giving an insecure IIoT protocol baseline.
 
-Modbus polling and phone telemetry do **not** participate in PLC control. A Pi failure must not stop OpenPLC or the Python demo-controller.
+Modbus polling and phone telemetry do **not** participate in process control. A Pi failure must not stop the autonomous Python process controller.
 
 Future Wazuh integration: the receiver writes newline-delimited JSON security events to `runtime/security/events.jsonl`, which can be collected by a host Wazuh agent via a `localfile` config. Wazuh Cloud enrollment and custom rules are **not implemented** here; never place cloud credentials in Git.

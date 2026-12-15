@@ -2,7 +2,7 @@
 
 The four simulated devices listen on 5020 internally but the *Debian host*
 publishes distinct ports 15020/15021/15030/15031. Pi is another Modbus client,
-NOT the PLC controller. No Modbus write functions are used.
+NOT the process controller. No Modbus write functions are used.
 """
 import json
 import logging

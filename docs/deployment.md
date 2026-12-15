@@ -117,6 +117,6 @@ ANSIBLE_TIMEOUT=60 ansible-playbook -i ansible/inventory.ini ansible/playbooks/d
 ANSIBLE_TIMEOUT=60 ansible-playbook -i ansible/inventory.ini ansible/playbooks/cloud-forwarder.yml -K
 ```
 
-The first playbook updates the Pi's source files but does not enable the cloud profile. The second explicitly starts the `cloud-forwarder` container. It subscribes to the Pi broker `factory/ot/#` and republishes only those messages to the cloud broker; it never exposes Modbus ports or forwards cloud commands to the PLC. No OT NAT configuration is necessary, because the outbound path uses Pi `wlan0`.
+The first playbook updates the Pi's source files but does not enable the cloud profile. The second explicitly starts the `cloud-forwarder` container. It subscribes to the Pi broker `factory/ot/#` and republishes only those messages to the cloud broker; it never exposes Modbus ports or forwards cloud commands to the process controller. No OT NAT configuration is necessary, because the outbound path uses Pi `wlan0`.
 
 See the cloud repo's [integration guide](https://github.com/iiot-demon/iiot-lab-cloud/blob/main/docs/integration.md).

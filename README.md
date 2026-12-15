@@ -55,4 +55,4 @@ The Ansible controller is Debian on the OT segment. The playbooks do not automat
 - **This repository:** Raspberry Pi networking, MQTT, collectors, access controls / IDS in later scenario.
 - Future `iiot-lab-cloud`: Node-RED and Wazuh Cloud monitoring.
 
-Run `./lab.sh verify` to test local MQTT/receiver state. It cannot certify PLC control, Ethernet quality, or end-to-end communications until a live Pi is tested.
+Run `./lab.sh verify` to test local MQTT/receiver state. It cannot certify process control, Ethernet quality, or end-to-end communications until a live Pi is tested.

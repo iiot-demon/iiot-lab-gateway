@@ -56,4 +56,4 @@ ping -c 10 192.168.10.3
 nc -vz 192.168.10.3 15020
 ```
 
-The Pi must be able to read Debian's published OT Modbus ports, but the Pi does not participate in the autonomous PLC control loop.
+The Pi must be able to read Debian's published OT Modbus ports, but the Pi does not participate in the autonomous process control loop.

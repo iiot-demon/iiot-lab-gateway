@@ -55,3 +55,15 @@ playbooks are retained for compatibility, not the primary workflow.
 
 Verify reports the service/container and broker health, not end-to-end sensor
 traffic. All operations are lab-only; use console access before network changes.
+
+## Routed OT upgrade
+
+Base up persists 172.30.88.0/24 via 192.168.10.3 on the owned eth0 profile.
+Stop gateway apps first when migrating; base up refuses reactivation while
+they are running. No route changes to wlan0. Modbus collector reads
+config/devices.yaml (four endpoints on port 5020); old OT_HOST/OT_*_PORT and
+OT_POLL_SECONDS entries in gateway.env are ignored and may be removed.
+Leave UDP/MQTT/cloud settings untouched. App up checks local services;
+app verify also issues read-only Modbus requests from the collector container.
+Bring up the Debian routed simulation before full app verification.
+The existing Python process controller continues read/write control separately.

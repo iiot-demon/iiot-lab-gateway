@@ -10,7 +10,7 @@ case "${1:-}" in
     "${C[@]}" config --quiet
     "${C[@]}" up -d --build --wait --wait-timeout 120
     echo '[CHANGED] Application stack converged (Compose up requested)'
-    bash "$0" verify
+    bash "$0" verify --local
     ;;
   verify)
     "${C[@]}" config --quiet
@@ -31,7 +31,16 @@ case "${1:-}" in
     else
       echo '[FAIL] MQTT broker test failed'; failed=1
     fi
-    echo '[INFO] Service health does not prove end-to-end Modbus/phone telemetry.'
+    if [[ "${2:-}" != --local ]]; then
+      if "${C[@]}" exec -T modbus-collector python modbus_collector.py --probe; then
+        echo '[PASS] All routed Modbus endpoints responded'
+      else
+        echo '[FAIL] Routed Modbus probe failed; check Pi route and Debian simulation'; failed=1
+      fi
+    else
+      echo '[INFO] Startup checks local services; run app verify for remote Modbus probes.'
+    fi
+    echo '[INFO] Phone and cloud telemetry are not verified here.'
     exit "$failed"
     ;;
   down)

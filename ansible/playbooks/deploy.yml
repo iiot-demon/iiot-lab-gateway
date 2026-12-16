@@ -43,6 +43,12 @@
         mode: '0600'
         force: false
 
+    - name: Copy routed Modbus device inventory
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../config/devices.yaml"
+        dest: "{{ gateway_deploy_dir }}/config/devices.yaml"
+        mode: '0644'
+
     - name: Validate Compose YAML and local environment
       ansible.builtin.command:
         argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", config, --quiet]

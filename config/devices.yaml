@@ -1,0 +1,28 @@
+# Read-only Modbus TCP telemetry endpoints; separate from application secrets.
+poll_interval: 2
+timeout: 1.5
+devices:
+  temperature:
+    protocol: modbus_tcp
+    host: 172.30.88.20
+    port: 5020
+    unit_id: 1
+    register: {type: input, address: 0, count: 1, scale: 0.01}
+  level:
+    protocol: modbus_tcp
+    host: 172.30.88.21
+    port: 5020
+    unit_id: 1
+    register: {type: input, address: 0, count: 1, scale: 0.01}
+  heater:
+    protocol: modbus_tcp
+    host: 172.30.88.30
+    port: 5020
+    unit_id: 1
+    register: {type: coil, address: 0, count: 1}
+  valve:
+    protocol: modbus_tcp
+    host: 172.30.88.31
+    port: 5020
+    unit_id: 1
+    register: {type: coil, address: 0, count: 1}

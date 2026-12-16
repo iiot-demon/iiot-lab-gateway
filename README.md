@@ -48,3 +48,10 @@ concurrently with the Pi checkout.
 - Future `iiot-lab-cloud`: Node-RED and Wazuh Cloud monitoring.
 
 Run `./lab.sh verify` to test local MQTT/receiver state. It cannot certify process control, Ethernet quality, or end-to-end communications until a live Pi is tested.
+
+## Routed OT telemetry
+
+The Pi uses a persistent route to 172.30.88.0/24 via Debian (192.168.10.3).
+The collector uses [config/devices.yaml](config/devices.yaml) for direct
+read-only Modbus requests to each device on port 5020, no per-device host
+port mappings. See [Pi-local lifecycle](docs/pi-local.md#routed-ot-upgrade).

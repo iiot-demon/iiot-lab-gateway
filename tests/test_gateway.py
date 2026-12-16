@@ -6,7 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'services'))
 
-from modbus_collector import decode_int16, endpoints
+from modbus_collector import decode_int16, load_config, read_device
+from unittest.mock import Mock
 from udp_receiver import normalize_packet
 
 
@@ -15,13 +16,28 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(decode_int16(65535), -1)
         self.assertEqual(decode_int16(2150), 2150)
 
-    def test_four_remote_modbus_ports(self):
-        expected = {"temperature": 15020, "level": 15021, "heater": 15030, "valve": 15031}
-        actual = {name: port for name, (port, _) in endpoints({}).items()}
-        self.assertEqual(expected, actual)
+    def test_routed_inventory(self):
+        poll, timeout, devices = load_config(ROOT / "config/devices.yaml")
+        self.assertEqual(2, poll)
+        self.assertEqual({"temperature": "172.30.88.20", "level": "172.30.88.21",
+                          "heater": "172.30.88.30", "valve": "172.30.88.31"},
+                         {name: spec["host"] for name, spec in devices.items()})
+        self.assertEqual({5020}, {spec["port"] for spec in devices.values()})
 
-    def test_independent_port_override(self):
-        self.assertEqual(endpoints({"OT_LEVEL_PORT": "25021"})["level"][0], 25021)
+    def test_read_only_register_and_coil(self):
+        _, _, devices = load_config(ROOT / "config/devices.yaml")
+        client = Mock()
+        client.connect.return_value = True
+        reply = Mock()
+        reply.isError.return_value = False
+        reply.registers = [65535]
+        reply.bits = [True]
+        client.read_input_registers.return_value = reply
+        client.read_coils.return_value = reply
+        self.assertAlmostEqual(-0.01, read_device(client, devices["temperature"]))
+        self.assertIs(True, read_device(client, devices["heater"]))
+        client.read_input_registers.assert_called_once_with(address=0, count=1, device_id=1)
+        client.read_coils.assert_called_once_with(address=0, count=1, device_id=1)
 
 
 class UDPSensorTests(unittest.TestCase):

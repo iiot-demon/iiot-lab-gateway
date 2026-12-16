@@ -6,7 +6,8 @@ gateway:
   ot_interface: eth0
   ot_gateway_cidr: 192.168.10.1/24
   upstream: wlan0
-  ot_router: NetworkManager ipv4.method=shared
+  ot_router: NetworkManager static route via Debian
+  ot_route: 172.30.88.0/24 via 192.168.10.3
   android: existing_home_wifi_or_optional_second_radio
 apps:
   mqtt:
@@ -14,8 +15,9 @@ apps:
     authentication: anonymous
   modbus:
     polling: read_only
-    host: 192.168.10.3
-    ports: [15020, 15021, 15030, 15031]
+    inventory: config/devices.yaml
+    endpoints: [172.30.88.20, 172.30.88.21, 172.30.88.30, 172.30.88.31]
+    port: 5020
   accelerometer:
     protocol: udp_json
     port: 5005

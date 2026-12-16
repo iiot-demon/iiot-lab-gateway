@@ -23,12 +23,9 @@ services:
     environment:
       MQTT_HOST: broker
       MQTT_PORT: "1883"
-      OT_HOST: "${OT_HOST:-192.168.10.3}"
-      OT_TEMPERATURE_PORT: "${OT_TEMPERATURE_PORT:-15020}"
-      OT_LEVEL_PORT: "${OT_LEVEL_PORT:-15021}"
-      OT_HEATER_PORT: "${OT_HEATER_PORT:-15030}"
-      OT_VALVE_PORT: "${OT_VALVE_PORT:-15031}"
-      OT_POLL_SECONDS: "${OT_POLL_SECONDS:-2}"
+      OT_DEVICE_CONFIG: /app/config/devices.yaml
+    volumes:
+      - ./config/devices.yaml:/app/config/devices.yaml:ro
     depends_on:
       broker:
         condition: service_healthy

@@ -5,7 +5,7 @@ Raspberry Pi edge/security gateway for the `iiot-demon` industrial IoT laborator
 ## Scenario 1 — VXLAN local Ansible workflow (recommended)
 
 See [Pi VXLAN deployment](docs/pi-vxlan.md). Configure `raspberry-host`,
-`ovs-host` and `gateway` in that order. The physical Ethernet is transport
+`ovs-host` and `gateway` in that order, then optionally [wifi-ap](wifi-ap/README.md). The physical Ethernet is transport
 only (Pi 192.168.10.1, Debian 192.168.10.2). The OT overlay is 172.30.88.0/24.
 The legacy routed workflow below remains for compatibility; do not mix it
 with VXLAN.

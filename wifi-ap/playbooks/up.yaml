@@ -1,0 +1,109 @@
+---
+- name: Configure phone network and start existing accelerometer receiver
+  hosts: wifi_ap
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  environment: "{{ phone_environment }}"
+  tasks:
+    - name: Inspect phone network
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Require an already running gateway broker
+      ansible.builtin.command:
+        argv: "{{ phone_compose + ['exec', '-T', 'broker', 'mosquitto_pub', '-h', '127.0.0.1', '-t', 'iiot/verification', '-m', 'ok', '-q', '1'] }}"
+      changed_when: false
+
+    - name: Install DHCP support for NetworkManager shared mode
+      ansible.builtin.apt:
+        name: dnsmasq-base
+        state: present
+      when: phone_mode == 'ap'
+
+    - name: Prompt for AP password when not supplied via Vault
+      ansible.builtin.pause:
+        prompt: "Enter Wi-Fi AP password (8-63 characters)"
+        echo: false
+      register: ap_password_input
+      no_log: true
+      when:
+        - phone_mode == 'ap'
+        - ap_password is not defined
+
+    - name: Set AP password for this run
+      ansible.builtin.set_fact:
+        ap_secret: "{{ ap_password | default(ap_password_input.user_input | default('')) }}"
+      no_log: true
+      when: phone_mode == 'ap'
+
+    - name: Validate AP password
+      ansible.builtin.assert:
+        that:
+          - ap_secret | length >= 8
+          - ap_secret | length <= 63
+      no_log: true
+      when: phone_mode == 'ap'
+
+    - name: Create dedicated Wi-Fi profile if absent
+      ansible.builtin.command:
+        argv: [nmcli, connection, add, type, wifi, ifname, "{{ ap_ifname }}", con-name, "{{ ap_conn_name }}", ssid, "{{ ap_ssid }}", connection.autoconnect, "no"]
+      when:
+        - phone_mode == 'ap'
+        - ap_profile.rc != 0
+
+    - name: Configure AP and shared IPv4 DHCP without changing uplink
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - connection
+          - modify
+          - id
+          - "{{ ap_conn_name }}"
+          - 802-11-wireless.mode
+          - ap
+          - 802-11-wireless.ssid
+          - "{{ ap_ssid }}"
+          - 802-11-wireless-security.key-mgmt
+          - wpa-psk
+          - 802-11-wireless-security.psk
+          - "{{ ap_secret }}"
+          - ipv4.method
+          - shared
+          - ipv4.addresses
+          - "{{ ap_address }}"
+          - ipv4.never-default
+          - "yes"
+          - ipv6.method
+          - disabled
+          - connection.autoconnect
+          - "yes"
+      no_log: true
+      when: phone_mode == 'ap'
+
+    - name: Activate dedicated AP
+      ansible.builtin.command:
+        argv: [nmcli, --wait, "30", connection, up, id, "{{ ap_conn_name }}", ifname, "{{ ap_ifname }}"]
+      when: phone_mode == 'ap'
+
+    - name: Verify access point
+      ansible.builtin.import_tasks: ../tasks/verify-ap.yaml
+
+    - name: Resolve receiver address
+      ansible.builtin.import_tasks: ../tasks/address.yaml
+
+    - name: Create receiver security log directory
+      ansible.builtin.file:
+        path: "{{ phone_root }}/runtime/security"
+        state: directory
+        mode: "0755"
+
+    - name: Start only the phone receiver without recreating broker
+      ansible.builtin.command:
+        argv: "{{ phone_compose + ['up', '-d', '--build', '--no-deps', 'wifi-accelerometer'] }}"
+      register: phone_up
+      changed_when: phone_up.stderr is search('Created|Started|Recreated|Built|Creating|Starting|Recreating')
+
+    - name: Verify receiver configuration
+      ansible.builtin.import_tasks: ../tasks/verify-receiver.yaml
+

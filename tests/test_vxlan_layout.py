@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PiVxlanLayout(unittest.TestCase):
     def test_layers(self):
-        for layer, group in (("raspberry-host", "raspberry"), ("ovs-host", "ovs"), ("gateway", "gateway")):
+        for layer, group in (("raspberry-host", "raspberry"), ("ovs-host", "ovs"), ("gateway", "gateway"), ("wifi-ap", "wifi_ap")):
             for action in ("up", "verify", "down"):
                 play = yaml.safe_load((ROOT / layer / "playbooks" / (action + ".yaml")).read_text())[0]
                 self.assertEqual(group, play["hosts"])

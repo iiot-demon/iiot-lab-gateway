@@ -1,0 +1,26 @@
+---
+- name: Check phone receiver is running
+  ansible.builtin.command:
+    argv: "{{ phone_compose + ['ps', '--status', 'running', '--services'] }}"
+  register: phone_running
+  changed_when: false
+
+- name: Require broker and receiver
+  ansible.builtin.assert:
+    that:
+      - "'broker' in phone_running.stdout_lines"
+      - "'wifi-accelerometer' in phone_running.stdout_lines"
+
+- name: Inspect published UDP port
+  ansible.builtin.command:
+    argv: "{{ phone_compose + ['port', '--protocol', 'udp', 'wifi-accelerometer', '5005'] }}"
+  register: phone_port
+  changed_when: false
+
+- name: Require receiver bound to selected phone network
+  ansible.builtin.assert:
+    that: phone_port.stdout | trim == phone_ip + ':5005'
+
+- name: Show phone destination
+  ansible.builtin.debug:
+    msg: "Phone UDP destination {{ phone_ip }}:5005; MQTT topic factory/ot/phone/accelerometer"

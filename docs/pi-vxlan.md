@@ -13,7 +13,7 @@ routed workflow. Stop legacy gateway containers before changing Ethernet.
 - Broker publishes on 172.30.88.1:1883. Gateway containers keep their normal
   Docker bridge; the collector reaches the OT network using the Pi's connected
   route (Docker's normal outbound masquerade), not a direct OVS veth.
-- Phone AP and cloud forwarding are not started by this workflow.
+- Phone AP and receiver have an optional separate [Ansible lifecycle](../wifi-ap/README.md); cloud forwarding remains deferred.
 
 ## Requirements
 NetworkManager, Docker Engine and Compose v2 with --wait support, Ansible Core,
@@ -41,6 +41,11 @@ If legacy containers are running, stop them through their original checkout
 before running the new workflow. The Compose project name and named volume
 stay unchanged.
 
+Optional phone integration after gateway up:
+
+    ansible-playbook -i wifi-ap/host.ini wifi-ap/playbooks/up.yaml -K
+    ansible-playbook -i wifi-ap/host.ini wifi-ap/playbooks/verify.yaml -K
+
 ## Verify
 
     ansible-playbook -i raspberry-host/host.ini raspberry-host/playbooks/verify.yaml -K
@@ -53,6 +58,8 @@ VXLAN is not encrypted or authenticated; allow UDP 4789 only between the lab
 peers. This is the insecure scenario, not production isolation.
 
 ## Stop in reverse order
+
+If phone integration was started, run wifi-ap/down.yaml first.
 
     ansible-playbook -i gateway/host.ini gateway/playbooks/down.yaml -K
     ansible-playbook -i ovs-host/host.ini ovs-host/playbooks/down.yaml -K -e confirm_network_down=true

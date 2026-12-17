@@ -25,7 +25,7 @@ jobs:
               ansible-playbook -i ansible/inventory.example.ini --syntax-check "$playbook"
             fi
           done
-          for layer in raspberry-host ovs-host gateway; do
+          for layer in raspberry-host ovs-host gateway wifi-ap; do
             for playbook in "$layer"/playbooks/*.yaml; do
               ansible-playbook -i "$layer/host.ini" --syntax-check "$playbook"
             done

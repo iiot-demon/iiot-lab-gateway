@@ -25,6 +25,11 @@ jobs:
               ansible-playbook -i ansible/inventory.example.ini --syntax-check "$playbook"
             fi
           done
+          for layer in raspberry-host ovs-host gateway; do
+            for playbook in "$layer"/playbooks/*.yaml; do
+              ansible-playbook -i "$layer/host.ini" --syntax-check "$playbook"
+            done
+          done
       - name: Compile Python
         run: python -m compileall -q services
       - name: Run unit tests

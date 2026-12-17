@@ -1,0 +1,9 @@
+---
+ovs_owner: iiot-lab-gateway
+ovs_unit: iiot-gateway-overlay-address.service
+ovs_tunnel_fields:
+  - {field: type, expected: vxlan}
+  - {field: "options:local_ip", expected: "{{ tunnel_local_ip }}"}
+  - {field: "options:remote_ip", expected: "{{ tunnel_remote_ip }}"}
+  - {field: "options:key", expected: "{{ tunnel_key }}"}
+  - {field: "options:dst_port", expected: "{{ tunnel_dst_port }}"}

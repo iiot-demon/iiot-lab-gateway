@@ -1,0 +1,12 @@
+---
+- name: Verify Raspberry Pi underlay
+  hosts: raspberry
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Inspect underlay
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Verify underlay
+      ansible.builtin.import_tasks: ../tasks/verify.yaml
+

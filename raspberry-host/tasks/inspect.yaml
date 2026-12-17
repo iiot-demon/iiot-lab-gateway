@@ -1,0 +1,42 @@
+---
+- name: Require separate Ethernet and Wi-Fi interfaces
+  ansible.builtin.assert:
+    that:
+      - ifname != uplink_ifname
+
+- name: Check physical Ethernet interface
+  ansible.builtin.command:
+    argv: [ip, link, show, dev, "{{ ifname }}"]
+  changed_when: false
+
+- name: Check uplink default route
+  ansible.builtin.command:
+    argv: [ip, -4, -j, route, show, default]
+  register: uplink_routes
+  changed_when: false
+
+- name: Require Wi-Fi recovery path
+  ansible.builtin.assert:
+    that:
+      - uplink_ifname in (uplink_routes.stdout | from_json | map(attribute='dev') | list)
+    fail_msg: "Expected default route on {{ uplink_ifname }}; do not modify Wi-Fi automatically."
+
+- name: Read current Ethernet connection
+  ansible.builtin.command:
+    argv: [nmcli, -g, GENERAL.CONNECTION, device, show, "{{ ifname }}"]
+  register: active_profile
+  changed_when: false
+
+- name: Inspect requested profile binding
+  ansible.builtin.command:
+    argv: [nmcli, -g, connection.interface-name, connection, show, id, "{{ conn_name }}"]
+  register: profile_binding
+  changed_when: false
+  failed_when: profile_binding.rc not in [0, 10]
+
+- name: Refuse changing unrelated profiles
+  ansible.builtin.assert:
+    that:
+      - active_profile.stdout | trim in ['', '--', conn_name]
+      - profile_binding.rc != 0 or profile_binding.stdout | trim == ifname
+    fail_msg: "Set conn_name to the existing dedicated Ethernet profile after checking nmcli connection show; do not modify the Wi-Fi profile."

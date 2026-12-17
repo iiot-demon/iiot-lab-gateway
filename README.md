@@ -2,7 +2,15 @@
 
 Raspberry Pi edge/security gateway for the `iiot-demon` industrial IoT laboratory.
 
-## Scenario 1 — intentionally insecure, isolated lab
+## Scenario 1 — VXLAN local Ansible workflow (recommended)
+
+See [Pi VXLAN deployment](docs/pi-vxlan.md). Configure `raspberry-host`,
+`ovs-host` and `gateway` in that order. The physical Ethernet is transport
+only (Pi 192.168.10.1, Debian 192.168.10.2). The OT overlay is 172.30.88.0/24.
+The legacy routed workflow below remains for compatibility; do not mix it
+with VXLAN.
+
+## Legacy Scenario 1 — routed baseline
 
 - **SSH orchestration:** the Debian VM (`192.168.10.3`) connects to `yhwach@192.168.10.1` on Pi `eth0` over the OT Ethernet link. This intentionally shares OT and management in Scenario 1.
 - **Upstream/recovery:** Pi `wlan0` stays on the existing home Wi-Fi (currently `192.168.0.62`); it provides upstream internet and a *fallback* SSH access path, the required recovery transport for remote base mutations. **Never reconfigure this connection automatically.** DHCP can change its IP.

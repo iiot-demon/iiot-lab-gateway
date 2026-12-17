@@ -1,0 +1,18 @@
+---
+- name: List running gateway services
+  ansible.builtin.command:
+    argv: "{{ gateway_compose + ['ps', '--status', 'running', '--services'] }}"
+  register: gateway_running
+  changed_when: false
+
+- name: Verify broker and Modbus collector are running
+  ansible.builtin.assert:
+    that:
+      - "'broker' in gateway_running.stdout_lines"
+      - "'modbus-collector' in gateway_running.stdout_lines"
+
+- name: Test MQTT on the overlay IP
+  ansible.builtin.command:
+    argv: "{{ gateway_compose + ['exec', '-T', 'broker', 'mosquitto_pub', '-h', ot_address.split('/')[0], '-p', mqtt_port | string, '-t', 'iiot/verification', '-m', 'ok', '-q', '1'] }}"
+  register: mqtt_test
+  changed_when: false

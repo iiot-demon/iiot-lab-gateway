@@ -1,0 +1,14 @@
+[Unit]
+Description=IIoT Pi overlay IPv4 address
+Requires=openvswitch-switch.service
+After=openvswitch-switch.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ovs-vsctl --timeout=10 br-exists {{ bridge_name }}
+ExecStart=/usr/sbin/ip link set dev {{ bridge_name }} mtu {{ ot_mtu }} up
+ExecStart=/usr/sbin/ip addr replace {{ ot_address }} dev {{ bridge_name }}
+
+[Install]
+WantedBy=multi-user.target

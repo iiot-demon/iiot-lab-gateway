@@ -1,0 +1,39 @@
+---
+- name: Inspect persistent NetworkManager profile
+  ansible.builtin.command:
+    argv: [nmcli, -g, "ipv4.method,ipv4.addresses,ipv4.never-default,ipv4.routes,connection.autoconnect", connection, show, id, "{{ conn_name }}"]
+  register: profile_settings
+  changed_when: false
+
+- name: Inspect Ethernet IPv4 addresses
+  ansible.builtin.command:
+    argv: [ip, -4, -o, addr, show, dev, "{{ ifname }}"]
+  register: ethernet_addresses
+  changed_when: false
+
+- name: Inspect Ethernet default routes
+  ansible.builtin.command:
+    argv: [ip, -4, route, show, default, dev, "{{ ifname }}"]
+  register: ethernet_default
+  changed_when: false
+
+- name: Inspect obsolete OT route
+  ansible.builtin.command:
+    argv: [ip, -4, route, show, exact, 172.30.88.0/24]
+  register: ot_routes
+  changed_when: false
+
+- name: Verify static underlay and absence of old routed path
+  ansible.builtin.assert:
+    that:
+      - profile_settings.stdout_lines | length == 5
+      - profile_settings.stdout_lines[0] == 'manual'
+      - profile_settings.stdout_lines[1] == sim_ip
+      - profile_settings.stdout_lines[2] == 'yes'
+      - profile_settings.stdout_lines[3] in ['', '--']
+      - profile_settings.stdout_lines[4] == 'yes'
+      - active_profile.stdout | trim == conn_name
+      - sim_ip in ethernet_addresses.stdout
+      - ethernet_default.stdout | trim == ''
+      - "'via ' not in ot_routes.stdout"
+    fail_msg: "Invalid underlay or obsolete routed OT configuration"

@@ -21,8 +21,8 @@ Internet access for packages/images, and a working wlan0 default route.
 Check the active Ethernet connection with nmcli device status; if it is not
 iiot-ot-base, set conn_name to the actual dedicated Ethernet profile in
 raspberry-host/host.ini, after confirming it belongs only to eth0.
-The up playbook clears saved IPv4 routes on that dedicated profile; keep
-a backup if you had other routes. It never modifies wlan0.
+The up playbook removes the legacy routed OT path on that dedicated profile;
+it refuses unexpected saved routes. Keep a backup before migration. It never modifies wlan0.
 If an existing br-sim was created manually, the playbook refuses to take
 ownership. Inspect and remove that empty lab bridge before deployment.
 The old empty br-iiot bridge can remain unused.

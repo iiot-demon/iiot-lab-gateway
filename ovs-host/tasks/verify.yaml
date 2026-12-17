@@ -52,7 +52,7 @@
       - "'gateway' not in (peer_route.stdout | from_json)[0]"
       - (overlay_address.stdout | from_json)[0].mtu == ot_mtu | int
       - "'UP' in (overlay_address.stdout | from_json)[0].flags"
-      - ot_address.split('/')[0] in ((overlay_address.stdout | from_json)[0].addr_info | map(attribute='local') | list)
+      - (overlay_address.stdout | from_json)[0].addr_info | selectattr('local', 'equalto', ot_address.split('/')[0]) | selectattr('prefixlen', 'equalto', ot_address.split('/')[1] | int) | list | length == 1
       - (device_route.stdout | from_json)[0].dev == bridge_name
       - "'gateway' not in (device_route.stdout | from_json)[0]"
     fail_msg: "Invalid VXLAN topology, address or route"

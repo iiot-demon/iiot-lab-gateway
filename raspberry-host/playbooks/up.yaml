@@ -21,6 +21,27 @@
              ['manual', sim_ip, 'yes', '', 'yes'] and current_settings.stdout_lines !=
              ['manual', sim_ip, 'yes', '--', 'yes'] or active_profile.stdout | trim != conn_name }}
 
+    - name: Require Wi-Fi SSH or console for underlay changes
+      ansible.builtin.command:
+        argv: [ip, -j, route, get, "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION').split()[0] }}"]
+      register: ssh_route
+      changed_when: false
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse changing the current Ethernet SSH transport
+      ansible.builtin.assert:
+        that: (ssh_route.stdout | from_json)[0].dev == uplink_ifname
+        fail_msg: "Reconnect via Wi-Fi SSH or use the Pi console."
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse clearing unexpected saved Ethernet routes
+      ansible.builtin.assert:
+        that:
+          - current_settings.stdout_lines | length == 5
+          - current_settings.stdout_lines[3] in ['', '--'] or (current_settings.stdout_lines[3] is search('172[.]30[.]88[.]0/24') and current_settings.stdout_lines[3] is search('192[.]168[.]10[.]3') and (current_settings.stdout_lines[3] | regex_findall('dest =') | length) <= 1 and (current_settings.stdout_lines[3] | regex_findall('[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/') | length) == 1)
+        fail_msg: "Unexpected saved routes; inspect the dedicated Ethernet profile manually."
+      when: current_settings.rc == 0
+
     - name: Inspect running gateway containers
       ansible.builtin.command:
         argv: [docker, ps, -q, --filter, label=com.docker.compose.project=iiot-gateway-s1]

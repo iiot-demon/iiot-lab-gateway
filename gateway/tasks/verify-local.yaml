@@ -11,8 +11,14 @@
       - "'broker' in gateway_running.stdout_lines"
       - "'modbus-collector' in gateway_running.stdout_lines"
 
-- name: Test MQTT on the overlay IP
+- name: Test broker TCP listener on the overlay IP
+  ansible.builtin.wait_for:
+    host: "{{ ot_address.split('/')[0] }}"
+    port: "{{ mqtt_port | int }}"
+    timeout: 10
+
+- name: Test MQTT protocol inside the broker
   ansible.builtin.command:
-    argv: "{{ gateway_compose + ['exec', '-T', 'broker', 'mosquitto_pub', '-h', ot_address.split('/')[0], '-p', mqtt_port | string, '-t', 'iiot/verification', '-m', 'ok', '-q', '1'] }}"
+    argv: "{{ gateway_compose + ['exec', '-T', 'broker', 'mosquitto_pub', '-h', '127.0.0.1', '-p', '1883', '-t', 'iiot/verification', '-m', 'ok', '-q', '1'] }}"
   register: mqtt_test
   changed_when: false

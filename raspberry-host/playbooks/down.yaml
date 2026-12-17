@@ -11,6 +11,19 @@
     - name: Inspect underlay
       ansible.builtin.import_tasks: ../tasks/inspect.yaml
 
+    - name: Require Wi-Fi SSH or console for underlay changes
+      ansible.builtin.command:
+        argv: [ip, -j, route, get, "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION').split()[0] }}"]
+      register: ssh_route
+      changed_when: false
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse changing the current Ethernet SSH transport
+      ansible.builtin.assert:
+        that: (ssh_route.stdout | from_json)[0].dev == uplink_ifname
+        fail_msg: "Reconnect via Wi-Fi SSH or use the Pi console."
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
     - name: Check gateway containers
       ansible.builtin.command:
         argv: [docker, ps, -q, --filter, label=com.docker.compose.project=iiot-gateway-s1]

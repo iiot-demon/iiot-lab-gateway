@@ -1,0 +1,14 @@
+---
+phone_root: "{{ playbook_dir }}/../.."
+phone_compose:
+  - docker
+  - compose
+  - --project-directory
+  - "{{ phone_root }}"
+  - -f
+  - "{{ phone_root }}/compose.yaml"
+phone_environment:
+  MQTT_BIND_IP: "{{ ot_address.split('/')[0] }}"
+  MQTT_BIND_PORT: "{{ mqtt_port | string }}"
+  UDP_BIND_IP: "{{ phone_ip | default('127.0.0.1') }}"
+  COMPOSE_PROFILES: ""

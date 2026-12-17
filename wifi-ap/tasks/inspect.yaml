@@ -1,0 +1,43 @@
+---
+- name: Validate selected phone networking mode
+  ansible.builtin.assert:
+    that:
+      - phone_mode in ['ap', 'existing']
+      - ap_ifname != uplink_ifname
+    fail_msg: "Use phone_mode=existing to retain the current home Wi-Fi without creating an AP."
+
+- name: Inspect AP-capable Wi-Fi interface
+  ansible.builtin.command:
+    argv: [nmcli, -g, WIFI-PROPERTIES.AP, device, show, "{{ ap_ifname }}"]
+  register: ap_capability
+  changed_when: false
+  when: phone_mode == 'ap'
+
+- name: Require separate AP-capable radio
+  ansible.builtin.assert:
+    that: ap_capability.stdout | trim == 'yes'
+    fail_msg: "A second AP-capable Wi-Fi radio is required; alternatively use phone_mode=existing."
+  when: phone_mode == 'ap'
+
+- name: Inspect currently active AP interface profile
+  ansible.builtin.command:
+    argv: [nmcli, -g, GENERAL.CONNECTION, device, show, "{{ ap_ifname }}"]
+  register: ap_active
+  changed_when: false
+  when: phone_mode == 'ap'
+
+- name: Inspect saved AP profile interface
+  ansible.builtin.command:
+    argv: [nmcli, -g, connection.interface-name, connection, show, id, "{{ ap_conn_name }}"]
+  register: ap_profile
+  changed_when: false
+  failed_when: ap_profile.rc not in [0, 10]
+  when: phone_mode == 'ap'
+
+- name: Refuse changing unrelated Wi-Fi connections
+  ansible.builtin.assert:
+    that:
+      - ap_active.stdout | trim in ['', '--', ap_conn_name]
+      - ap_profile.rc != 0 or ap_profile.stdout | trim == ap_ifname
+    fail_msg: "AP interface or profile is already assigned to another connection."
+  when: phone_mode == 'ap'

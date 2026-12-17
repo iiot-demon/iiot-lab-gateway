@@ -1,0 +1,28 @@
+---
+- name: Determine receiving interface
+  ansible.builtin.set_fact:
+    phone_ifname: "{{ ap_ifname if phone_mode == 'ap' else uplink_ifname }}"
+
+- name: Inspect IPv4 addresses on receiving interface
+  ansible.builtin.command:
+    argv: [ip, -4, -j, addr, show, dev, "{{ phone_ifname }}", scope, global]
+  register: phone_addresses
+  changed_when: false
+
+- name: Require one global IPv4 address
+  ansible.builtin.assert:
+    that:
+      - (phone_addresses.stdout | from_json | length) == 1
+      - ((phone_addresses.stdout | from_json)[0].addr_info | length) == 1
+    fail_msg: "Expected exactly one IPv4 address on the selected phone interface."
+
+- name: Set phone UDP destination address
+  ansible.builtin.set_fact:
+    phone_ip: "{{ (phone_addresses.stdout | from_json)[0].addr_info[0].local }}"
+
+- name: Verify configured AP address and prefix
+  ansible.builtin.assert:
+    that:
+      - phone_ip == ap_address.split('/')[0]
+      - (phone_addresses.stdout | from_json)[0].addr_info[0].prefixlen == ap_address.split('/')[1] | int
+  when: phone_mode == 'ap'

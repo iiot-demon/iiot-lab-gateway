@@ -1,0 +1,21 @@
+---
+- name: Verify phone access and receiver
+  hosts: wifi_ap
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  environment: "{{ phone_environment }}"
+  tasks:
+    - name: Inspect phone network
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Verify AP configuration
+      ansible.builtin.import_tasks: ../tasks/verify-ap.yaml
+
+    - name: Resolve receiver address
+      ansible.builtin.import_tasks: ../tasks/address.yaml
+
+    - name: Verify receiver configuration
+      ansible.builtin.import_tasks: ../tasks/verify-receiver.yaml
+

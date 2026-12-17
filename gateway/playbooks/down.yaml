@@ -8,6 +8,17 @@
     - ../vars.yml
   environment: "{{ gateway_environment }}"
   tasks:
+    - name: Check running dependent phone or cloud services
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['ps', '--status', 'running', '--services'] }}"
+      register: active_gateway_services
+      changed_when: false
+
+    - name: Require phone and cloud services stopped first
+      ansible.builtin.assert:
+        that: active_gateway_services.stdout_lines | intersect(['wifi-accelerometer', 'cloud-forwarder']) | length == 0
+        fail_msg: "Stop dependent services first (wifi-ap/down.yaml or cloud workflow)."
+
     - name: Stop and remove core containers (retain MQTT data volume)
       ansible.builtin.command:
         argv: "{{ gateway_compose + ['rm', '--stop', '--force', 'modbus-collector', 'broker'] }}"

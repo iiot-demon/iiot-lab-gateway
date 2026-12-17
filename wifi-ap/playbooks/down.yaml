@@ -1,0 +1,56 @@
+---
+- name: Stop phone receiver and deactivate dedicated AP
+  hosts: wifi_ap
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  environment: "{{ phone_environment }}"
+  tasks:
+    - name: Validate mode
+      ansible.builtin.assert:
+        that:
+          - phone_mode in ['ap', 'existing']
+          - ap_ifname != uplink_ifname
+
+    - name: Inspect saved AP profile before teardown
+      ansible.builtin.command:
+        argv: [nmcli, -g, connection.interface-name, connection, show, id, "{{ ap_conn_name }}"]
+      register: ap_profile
+      changed_when: false
+      failed_when: ap_profile.rc not in [0, 10]
+      when: phone_mode == 'ap'
+
+    - name: Refuse deactivating an unrelated Wi-Fi profile
+      ansible.builtin.assert:
+        that: ap_profile.stdout | trim == ap_ifname
+      when:
+        - phone_mode == 'ap'
+        - ap_profile.rc == 0
+
+    - name: Stop and remove only the phone receiver
+      ansible.builtin.command:
+        argv: "{{ phone_compose + ['rm', '--stop', '--force', 'wifi-accelerometer'] }}"
+      register: phone_down
+      changed_when: phone_down.stdout is search('Going to remove') or phone_down.stderr is search('Stopped|Removed|Stopping|Removing')
+
+    - name: Disable AP autoconnect
+      ansible.builtin.command:
+        argv: [nmcli, connection, modify, id, "{{ ap_conn_name }}", connection.autoconnect, "no"]
+      when:
+        - phone_mode == 'ap'
+        - ap_profile.rc == 0
+
+    - name: List active connection names
+      ansible.builtin.command:
+        argv: [nmcli, -g, NAME, connection, show, --active]
+      register: active_connections
+      changed_when: false
+      when: phone_mode == 'ap'
+
+    - name: Deactivate only the dedicated AP
+      ansible.builtin.command:
+        argv: [nmcli, connection, down, id, "{{ ap_conn_name }}"]
+      when:
+        - phone_mode == 'ap'
+        - ap_conn_name in active_connections.stdout_lines

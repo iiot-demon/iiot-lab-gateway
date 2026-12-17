@@ -1,0 +1,45 @@
+---
+- name: Deactivate dedicated Pi underlay
+  hosts: raspberry
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Require explicit network teardown approval
+      ansible.builtin.assert:
+        that: confirm_network_down | default(false) | bool
+        fail_msg: "Pass -e confirm_network_down=true from the Pi console or Wi-Fi SSH."
+    - name: Inspect underlay
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Require Wi-Fi SSH or console for underlay changes
+      ansible.builtin.command:
+        argv: [ip, -j, route, get, "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION').split()[0] }}"]
+      register: ssh_route
+      changed_when: false
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse changing the current Ethernet SSH transport
+      ansible.builtin.assert:
+        that: (ssh_route.stdout | from_json)[0].dev == uplink_ifname
+        fail_msg: "Reconnect via Wi-Fi SSH or use the Pi console."
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Check gateway containers
+      ansible.builtin.command:
+        argv: [docker, ps, -q, --filter, label=com.docker.compose.project=iiot-gateway-s1]
+      register: gateway_running
+      changed_when: false
+
+    - name: Require stopped gateway
+      ansible.builtin.assert:
+        that: gateway_running.stdout | trim == ''
+
+    - name: Disable profile autoconnect
+      ansible.builtin.command:
+        argv: [nmcli, connection, modify, id, "{{ conn_name }}", connection.autoconnect, "no"]
+      when: profile_binding.rc == 0
+
+    - name: Deactivate selected Ethernet profile
+      ansible.builtin.command:
+        argv: [nmcli, connection, down, id, "{{ conn_name }}"]
+      when: active_profile.stdout | trim == conn_name

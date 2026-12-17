@@ -1,0 +1,13 @@
+---
+gateway_root: "{{ playbook_dir }}/../.."
+gateway_compose:
+  - docker
+  - compose
+  - --project-directory
+  - "{{ gateway_root }}"
+  - -f
+  - "{{ gateway_root }}/compose.yaml"
+gateway_environment:
+  MQTT_BIND_IP: "{{ ot_address.split('/')[0] }}"
+  MQTT_BIND_PORT: "{{ mqtt_port | string }}"
+  COMPOSE_PROFILES: ""

@@ -1,0 +1,14 @@
+---
+- name: Verify Pi VXLAN overlay
+  hosts: ovs
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  tasks:
+    - name: Inspect owned bridge
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Verify VXLAN
+      ansible.builtin.import_tasks: ../tasks/verify.yaml
+

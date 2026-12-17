@@ -7,7 +7,7 @@ services:
       - ./mosquitto/insecure.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt-data:/mosquitto/data
     ports:
-      - "${MQTT_BIND_IP:-192.168.10.1}:1883:1883/tcp"
+      - "${MQTT_BIND_IP:-192.168.10.1}:${MQTT_BIND_PORT:-1883}:1883/tcp"
     healthcheck:
       test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "iiot/health", "-m", "ok"]
       interval: 15s

@@ -1,0 +1,32 @@
+---
+- name: Check OVS bridge
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, br-exists, "{{ bridge_name }}"]
+  register: ovs_bridge
+  changed_when: false
+  failed_when: ovs_bridge.rc not in [0, 2]
+
+- name: Inspect bridge ownership
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, get, Bridge, "{{ bridge_name }}", external_ids:iiot-owner]
+  register: ovs_ownership
+  changed_when: false
+  when: ovs_bridge.rc == 0
+
+- name: Refuse unowned bridge
+  ansible.builtin.assert:
+    that: ovs_ownership.stdout | trim | trim('"') == ovs_owner
+    fail_msg: "Bridge exists without lab ownership; inspect it before migration."
+  when: ovs_bridge.rc == 0
+
+- name: List bridge ports
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, list-ports, "{{ bridge_name }}"]
+  register: ovs_ports
+  changed_when: false
+  when: ovs_bridge.rc == 0
+
+- name: Refuse unexpected ports on this bridge
+  ansible.builtin.assert:
+    that: ovs_ports.stdout_lines | difference([tunnel_name]) | length == 0
+  when: ovs_bridge.rc == 0

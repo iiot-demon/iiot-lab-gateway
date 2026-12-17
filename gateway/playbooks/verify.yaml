@@ -1,0 +1,25 @@
+---
+- name: Verify gateway telemetry end to end
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../../ovs-host/vars.yml
+    - ../vars.yml
+  environment: "{{ gateway_environment }}"
+  tasks:
+    - name: Verify Pi overlay
+      ansible.builtin.import_tasks: ../../ovs-host/tasks/verify.yaml
+
+    - name: Verify local services
+      ansible.builtin.import_tasks: ../tasks/verify-local.yaml
+
+    - name: Probe all four Modbus endpoints from the collector container
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['exec', '-T', 'modbus-collector', 'python', 'modbus_collector.py', '--probe'] }}"
+      register: modbus_probe
+      changed_when: false
+
+    - name: Display Modbus results
+      ansible.builtin.debug:
+        var: modbus_probe.stdout_lines

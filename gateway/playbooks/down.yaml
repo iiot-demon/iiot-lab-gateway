@@ -1,0 +1,15 @@
+---
+- name: Stop Pi gateway core services
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../../ovs-host/vars.yml
+    - ../vars.yml
+  environment: "{{ gateway_environment }}"
+  tasks:
+    - name: Stop and remove core containers (retain MQTT data volume)
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['rm', '--stop', '--force', 'modbus-collector', 'broker'] }}"
+      register: gateway_down
+      changed_when: gateway_down.stdout is search('Going to remove') or gateway_down.stderr is search('Removed|Stopped|Removing|Stopping')

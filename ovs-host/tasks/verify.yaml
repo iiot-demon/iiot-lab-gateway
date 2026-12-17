@@ -1,0 +1,63 @@
+---
+- name: Check bridge and tunnel attachment
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, port-to-br, "{{ tunnel_name }}"]
+  register: tunnel_bridge
+  changed_when: false
+
+- name: Read tunnel options
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, get, Interface, "{{ tunnel_name }}", "{{ item.field }}"]
+  loop: "{{ ovs_tunnel_fields }}"
+  register: tunnel_settings
+  changed_when: false
+
+- name: Verify tunnel options
+  ansible.builtin.assert:
+    that: item.stdout | trim | trim('"') == item.item.expected | string
+    fail_msg: "Unexpected tunnel property {{ item.item.field }}"
+  loop: "{{ tunnel_settings.results }}"
+
+- name: Read OpenFlow port
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, get, Interface, "{{ tunnel_name }}", ofport]
+  register: tunnel_ofport
+  changed_when: false
+
+- name: Inspect route to remote tunnel endpoint
+  ansible.builtin.command:
+    argv: [ip, -4, -j, route, get, "{{ tunnel_remote_ip }}"]
+  register: peer_route
+  changed_when: false
+
+- name: Inspect overlay interface and IPv4 address
+  ansible.builtin.command:
+    argv: [ip, -4, -j, addr, show, dev, "{{ bridge_name }}"]
+  register: overlay_address
+  changed_when: false
+
+- name: Inspect route to OT device
+  ansible.builtin.command:
+    argv: [ip, -4, -j, route, get, 172.30.88.20]
+  register: device_route
+  changed_when: false
+
+- name: Verify operational overlay configuration
+  ansible.builtin.assert:
+    that:
+      - tunnel_bridge.stdout | trim == bridge_name
+      - tunnel_ofport.stdout | int > 0
+      - (peer_route.stdout | from_json)[0].dev == underlay_ifname
+      - (peer_route.stdout | from_json)[0].prefsrc == tunnel_local_ip
+      - "'gateway' not in (peer_route.stdout | from_json)[0]"
+      - (overlay_address.stdout | from_json)[0].mtu == ot_mtu | int
+      - "'UP' in (overlay_address.stdout | from_json)[0].flags"
+      - (overlay_address.stdout | from_json)[0].addr_info | selectattr('local', 'equalto', ot_address.split('/')[0]) | selectattr('prefixlen', 'equalto', ot_address.split('/')[1] | int) | list | length == 1
+      - (device_route.stdout | from_json)[0].dev == bridge_name
+      - "'gateway' not in (device_route.stdout | from_json)[0]"
+    fail_msg: "Invalid VXLAN topology, address or route"
+
+- name: Require persistent overlay address service
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ ovs_unit }}"]
+  changed_when: false

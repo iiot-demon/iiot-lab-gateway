@@ -1,0 +1,78 @@
+---
+- name: Configure Raspberry Pi underlay
+  hosts: raspberry
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Inspect underlay
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Check whether existing configuration already matches
+      ansible.builtin.command:
+        argv: [nmcli, -g, "ipv4.method,ipv4.addresses,ipv4.never-default,ipv4.routes,connection.autoconnect", connection, show, id, "{{ conn_name }}"]
+      register: current_settings
+      changed_when: false
+      failed_when: current_settings.rc not in [0, 10]
+
+    - name: Determine whether to reconfigure
+      ansible.builtin.set_fact:
+        needs_underlay_change: >-
+          {{ current_settings.rc != 0 or current_settings.stdout_lines !=
+             ['manual', sim_ip, 'yes', '', 'yes'] and current_settings.stdout_lines !=
+             ['manual', sim_ip, 'yes', '--', 'yes'] or active_profile.stdout | trim != conn_name }}
+
+    - name: Require Wi-Fi SSH or console for underlay changes
+      ansible.builtin.command:
+        argv: [ip, -j, route, get, "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION').split()[0] }}"]
+      register: ssh_route
+      changed_when: false
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse changing the current Ethernet SSH transport
+      ansible.builtin.assert:
+        that: (ssh_route.stdout | from_json)[0].dev == uplink_ifname
+        fail_msg: "Reconnect via Wi-Fi SSH or use the Pi console."
+      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+
+    - name: Refuse clearing unexpected saved Ethernet routes
+      ansible.builtin.assert:
+        that:
+          - current_settings.stdout_lines | length == 5
+          - current_settings.stdout_lines[3] in ['', '--'] or (current_settings.stdout_lines[3] is search('172[.]30[.]88[.]0/24') and current_settings.stdout_lines[3] is search('192[.]168[.]10[.]3') and (current_settings.stdout_lines[3] | regex_findall('dest =') | length) <= 1 and (current_settings.stdout_lines[3] | regex_findall('[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/') | length) == 1)
+        fail_msg: "Unexpected saved routes; inspect the dedicated Ethernet profile manually."
+      when: current_settings.rc == 0
+
+    - name: Inspect running gateway containers
+      ansible.builtin.command:
+        argv: [docker, ps, -q, --filter, label=com.docker.compose.project=iiot-gateway-s1]
+      register: gateway_running
+      changed_when: false
+      when: needs_underlay_change | bool
+
+    - name: Require stopped applications before changing Ethernet
+      ansible.builtin.assert:
+        that: gateway_running.stdout | trim == ''
+        fail_msg: "Stop gateway services before migrating the underlay."
+      when: needs_underlay_change | bool
+
+    - name: Create persistent Ethernet profile if absent
+      ansible.builtin.command:
+        argv: [nmcli, connection, add, type, ethernet, ifname, "{{ ifname }}", con-name, "{{ conn_name }}", connection.autoconnect, "no"]
+      when: profile_binding.rc != 0
+
+    - name: Configure static transport without a default route or legacy OT route
+      ansible.builtin.command:
+        argv: [nmcli, connection, modify, id, "{{ conn_name }}", ipv4.method, manual, ipv4.addresses, "{{ sim_ip }}", ipv4.gateway, "", ipv4.routes, "", ipv4.never-default, "yes", ipv6.method, disabled, connection.autoconnect, "yes"]
+      when: needs_underlay_change | bool
+
+    - name: Activate Ethernet profile
+      ansible.builtin.command:
+        argv: [nmcli, --wait, "30", connection, up, id, "{{ conn_name }}", ifname, "{{ ifname }}"]
+      when: needs_underlay_change | bool
+
+    - name: Refresh underlay state
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+
+    - name: Verify configured underlay
+      ansible.builtin.import_tasks: ../tasks/verify.yaml
+

@@ -1,0 +1,10 @@
+---
+- name: Verify Pi cloud forwarder
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files: [../../ovs-host/vars.yml, ../vars.yml]
+  environment: "{{ cloud_forward_environment }}"
+  tasks:
+    - name: Check forwarder
+      ansible.builtin.import_tasks: ../tasks/cloud-verify.yaml

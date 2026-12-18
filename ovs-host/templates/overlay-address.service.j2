@@ -1,7 +1,8 @@
 [Unit]
 Description=IIoT Pi overlay IPv4 address
 Requires=openvswitch-switch.service
-After=openvswitch-switch.service
+After=openvswitch-switch.service iiot-cloud-guard.service
+Before=docker.service
 
 [Service]
 Type=oneshot

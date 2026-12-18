@@ -1,0 +1,32 @@
+---
+- name: Start outbound MQTT forwarding on the Pi cloud VXLAN
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files: [../../ovs-host/vars.yml, ../vars.yml]
+  environment: "{{ cloud_forward_environment }}"
+  tasks:
+    - name: Verify cloud overlay
+      ansible.builtin.include_tasks: ../../ovs-host/tasks/verify.yaml
+      vars:
+        bridge_name: "{{ cloud_bridge }}"
+        tunnel_name: "{{ cloud_tunnel }}"
+        tunnel_key: "{{ cloud_key }}"
+        ot_address: "{{ cloud_address }}"
+        ot_mtu: "{{ cloud_mtu }}"
+        ovs_unit: iiot-gateway-cloud-address.service
+        ovs_probe_ip: "{{ cloud_peer_ip }}"
+    - name: Verify guard
+      ansible.builtin.import_tasks: ../../ovs-host/tasks/guard-verify.yaml
+    - name: Require existing gateway services
+      ansible.builtin.import_tasks: ../tasks/verify-local.yaml
+    - name: Require cloud MQTT listener reachable
+      ansible.builtin.wait_for:
+        host: "{{ cloud_peer_ip }}"
+        port: 1884
+        timeout: 15
+    - name: Start forwarder without recreating core services
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['--profile', 'cloud', 'up', '-d', '--build', '--no-deps', 'cloud-forwarder'] }}"
+    - name: Verify forwarder connectivity
+      ansible.builtin.import_tasks: ../tasks/cloud-verify.yaml

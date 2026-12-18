@@ -1,0 +1,28 @@
+- name: Inspect owned bridge
+  ansible.builtin.import_tasks: inspect.yaml
+
+- name: Check overlay address unit
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ ovs_unit }}"
+  register: ovs_unit_file
+
+- name: Disable overlay address unit
+  ansible.builtin.systemd_service:
+    name: "{{ ovs_unit }}"
+    enabled: false
+    state: stopped
+  when: ovs_unit_file.stat.exists
+
+- name: Remove overlay address unit
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ ovs_unit }}"
+    state: absent
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Delete owned overlay bridge
+  ansible.builtin.command:
+    argv: [ovs-vsctl, --timeout=5, del-br, "{{ bridge_name }}"]
+  when: ovs_bridge.rc == 0

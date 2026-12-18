@@ -1,0 +1,13 @@
+[Unit]
+Description=IIoT cloud segmentation guard
+After=network-pre.target nftables.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/iiot-cloud-guard.nft
+ExecReload=/usr/sbin/nft -f /etc/iiot-cloud-guard.nft
+
+[Install]
+WantedBy=multi-user.target

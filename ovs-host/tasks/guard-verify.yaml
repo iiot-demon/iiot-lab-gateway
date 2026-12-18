@@ -1,0 +1,7 @@
+---
+- name: Require persistent guard enabled
+  ansible.builtin.command: systemctl is-enabled iiot-cloud-guard.service
+  changed_when: false
+- name: Require loaded cloud guard table
+  ansible.builtin.command: nft list table inet iiot_cloud_guard
+  changed_when: false

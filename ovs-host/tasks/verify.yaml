@@ -36,9 +36,9 @@
   register: overlay_address
   changed_when: false
 
-- name: Inspect route to OT device
+- name: Inspect route to overlay peer
   ansible.builtin.command:
-    argv: [ip, -4, -j, route, get, 172.30.88.20]
+    argv: [ip, -4, -j, route, get, "{{ ovs_probe_ip | default('172.30.88.20') }}"]
   register: device_route
   changed_when: false
 

@@ -39,63 +39,23 @@
         enabled: true
         state: started
 
-    - name: Inspect existing bridge
-      ansible.builtin.import_tasks: ../tasks/inspect.yaml
-
-    - name: Check existing tunnel port placement
-      ansible.builtin.command:
-        argv: [ovs-vsctl, --timeout=5, port-to-br, "{{ tunnel_name }}"]
-      register: existing_tunnel
-      changed_when: false
-      failed_when: existing_tunnel.rc == 0 and existing_tunnel.stdout | trim != bridge_name
-
-    - name: Create lab-owned OVS bridge
-      ansible.builtin.command:
-        argv: [ovs-vsctl, --timeout=5, add-br, "{{ bridge_name }}", "--", set, Bridge, "{{ bridge_name }}", "external_ids:iiot-owner={{ ovs_owner }}", fail_mode=standalone]
-      when: ovs_bridge.rc != 0
-
-    - name: Configure VXLAN tunnel
-      ansible.builtin.command:
-        argv:
-          - ovs-vsctl
-          - --timeout=5
-          - --may-exist
-          - add-port
-          - "{{ bridge_name }}"
-          - "{{ tunnel_name }}"
-          - "--"
-          - set
-          - Interface
-          - "{{ tunnel_name }}"
-          - type=vxlan
-          - "options:local_ip={{ tunnel_local_ip }}"
-          - "options:remote_ip={{ tunnel_remote_ip }}"
-          - "options:key={{ tunnel_key }}"
-          - "options:dst_port={{ tunnel_dst_port }}"
-      register: tunnel_configured
-      changed_when: true
-
-    - name: Persist requested MTU in OVSDB
-      ansible.builtin.command:
-        argv: [ovs-vsctl, --timeout=5, set, Interface, "{{ bridge_name }}", "mtu_request={{ ot_mtu }}"]
-      changed_when: true
-
-    - name: Persist overlay IP and MTU across reboot
-      ansible.builtin.template:
-        src: ../templates/overlay-address.service.j2
-        dest: "/etc/systemd/system/{{ ovs_unit }}"
-        owner: root
-        group: root
-        mode: "0644"
-      register: ovs_address_unit
-
-    - name: Enable and apply persistent overlay address
-      ansible.builtin.systemd_service:
-        name: "{{ ovs_unit }}"
-        daemon_reload: true
-        enabled: true
-        state: restarted
-
-    - name: Verify configured overlay
-      ansible.builtin.import_tasks: ../tasks/verify.yaml
-
+    - name: Validate distinct overlay identifiers
+      ansible.builtin.assert:
+        that:
+          - bridge_name != cloud_bridge
+          - tunnel_name != cloud_tunnel
+          - tunnel_key | int != cloud_key | int
+    - name: Install cloud segmentation guard
+      ansible.builtin.import_tasks: ../tasks/guard-up.yaml
+    - name: Configure OT overlay
+      ansible.builtin.include_tasks: ../tasks/up-overlay.yaml
+    - name: Configure cloud overlay
+      ansible.builtin.include_tasks: ../tasks/up-overlay.yaml
+      vars:
+        bridge_name: "{{ cloud_bridge }}"
+        tunnel_name: "{{ cloud_tunnel }}"
+        tunnel_key: "{{ cloud_key }}"
+        ot_address: "{{ cloud_address }}"
+        ot_mtu: "{{ cloud_mtu }}"
+        ovs_unit: iiot-gateway-cloud-address.service
+        ovs_probe_ip: "{{ cloud_peer_ip }}"

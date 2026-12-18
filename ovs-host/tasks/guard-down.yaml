@@ -1,0 +1,30 @@
+---
+- name: Inspect guard service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/iiot-cloud-guard.service
+  register: cloud_guard_unit
+- name: Disable cloud guard service
+  ansible.builtin.systemd_service:
+    name: iiot-cloud-guard.service
+    state: stopped
+    enabled: false
+  when: cloud_guard_unit.stat.exists
+- name: Inspect loaded guard table
+  ansible.builtin.command: nft list table inet iiot_cloud_guard
+  register: cloud_guard_table
+  changed_when: false
+  failed_when: false
+  when: cloud_guard_unit.stat.exists
+- name: Delete only lab guard table
+  ansible.builtin.command: nft delete table inet iiot_cloud_guard
+  when: cloud_guard_unit.stat.exists and cloud_guard_table.rc == 0
+- name: Remove guard files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/iiot-cloud-guard.service
+    - /etc/iiot-cloud-guard.nft
+- name: Reload service definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true

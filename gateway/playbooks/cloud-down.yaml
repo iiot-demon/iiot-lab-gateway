@@ -1,0 +1,11 @@
+---
+- name: Stop only the cloud forwarder
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files: [../../ovs-host/vars.yml, ../vars.yml]
+  environment: "{{ cloud_forward_environment }}"
+  tasks:
+    - name: Remove forwarder, retain local gateway and MQTT data
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['--profile', 'cloud', 'rm', '--stop', '--force', 'cloud-forwarder'] }}"

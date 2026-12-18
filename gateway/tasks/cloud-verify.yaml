@@ -1,0 +1,15 @@
+---
+- name: Require forwarder running
+  ansible.builtin.command:
+    argv: "{{ gateway_compose + ['--profile', 'cloud', 'ps', '--status', 'running', '--services'] }}"
+  register: cloud_running
+  changed_when: false
+  failed_when: cloud_running.rc != 0 or 'cloud-forwarder' not in cloud_running.stdout_lines
+- name: Check forwarder container can establish MQTT TCP connection
+  ansible.builtin.command:
+    argv: "{{ gateway_compose + ['--profile', 'cloud', 'exec', '-T', 'cloud-forwarder', 'python', '-c', 'import os,socket,sys; assert os.environ[\"CLOUD_MQTT_HOST\"] == sys.argv[1]; socket.create_connection((os.environ[\"CLOUD_MQTT_HOST\"], int(os.environ[\"CLOUD_MQTT_PORT\"])), 5).close()', cloud_peer_ip] }}"
+  changed_when: false
+  register: cloud_tcp
+  until: cloud_tcp.rc == 0
+  retries: 5
+  delay: 2

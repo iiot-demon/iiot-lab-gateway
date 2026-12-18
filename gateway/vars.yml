@@ -11,3 +11,4 @@ gateway_environment:
   MQTT_BIND_IP: "{{ ot_address.split('/')[0] }}"
   MQTT_BIND_PORT: "{{ mqtt_port | string }}"
   COMPOSE_PROFILES: ""
+cloud_forward_environment: "{{ gateway_environment | combine({'CLOUD_MQTT_HOST': cloud_peer_ip, 'CLOUD_MQTT_PORT': '1884', 'COMPOSE_PROFILES': 'cloud'}) }}"

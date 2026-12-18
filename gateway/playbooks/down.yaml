@@ -10,7 +10,7 @@
   tasks:
     - name: Check running dependent phone or cloud services
       ansible.builtin.command:
-        argv: "{{ gateway_compose + ['ps', '--status', 'running', '--services'] }}"
+        argv: "{{ gateway_compose + ['--profile', 'cloud', 'ps', '--status', 'running', '--services'] }}"
       register: active_gateway_services
       changed_when: false
 

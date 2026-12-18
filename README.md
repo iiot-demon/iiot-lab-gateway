@@ -63,3 +63,7 @@ The Pi uses a persistent route to 172.30.88.0/24 via Debian (192.168.10.3).
 The collector uses [config/devices.yaml](config/devices.yaml) for direct
 read-only Modbus requests to each device on port 5020, no per-device host
 port mappings. See [Pi-local lifecycle](docs/pi-local.md#routed-ot-upgrade).
+
+## Debian cloud VXLAN simulation
+
+See [local cloud VXLAN workflow](docs/cloud-vxlan.md) for the separate cloud network and coordinated Ansible deployment.

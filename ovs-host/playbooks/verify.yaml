@@ -12,3 +12,25 @@
     - name: Verify VXLAN
       ansible.builtin.import_tasks: ../tasks/verify.yaml
 
+    - name: Verify cloud bridge ownership
+      ansible.builtin.include_tasks: ../tasks/inspect.yaml
+      vars:
+        bridge_name: "{{ cloud_bridge }}"
+        tunnel_name: "{{ cloud_tunnel }}"
+        tunnel_key: "{{ cloud_key }}"
+        ot_address: "{{ cloud_address }}"
+        ot_mtu: "{{ cloud_mtu }}"
+        ovs_unit: iiot-gateway-cloud-address.service
+        ovs_probe_ip: "{{ cloud_peer_ip }}"
+    - name: Verify cloud overlay
+      ansible.builtin.include_tasks: ../tasks/verify.yaml
+      vars:
+        bridge_name: "{{ cloud_bridge }}"
+        tunnel_name: "{{ cloud_tunnel }}"
+        tunnel_key: "{{ cloud_key }}"
+        ot_address: "{{ cloud_address }}"
+        ot_mtu: "{{ cloud_mtu }}"
+        ovs_unit: iiot-gateway-cloud-address.service
+        ovs_probe_ip: "{{ cloud_peer_ip }}"
+    - name: Verify segmentation guard
+      ansible.builtin.import_tasks: ../tasks/guard-verify.yaml

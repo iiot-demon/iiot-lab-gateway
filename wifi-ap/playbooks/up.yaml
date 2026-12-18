@@ -7,6 +7,41 @@
     - ../vars.yml
   environment: "{{ phone_environment }}"
   tasks:
+    - name: Check whether AP interface exists
+      ansible.builtin.stat:
+          path: "/sys/class/net/{{ ap_ifname }}"
+      register: ap_interface
+      when: phone_mode == 'ap'
+
+    - name: Create virtual AP interface
+      ansible.builtin.command:
+        argv:
+          - iw
+          - dev
+          - "{{ uplink_ifname }}"
+          - interface
+          - add
+          - "{{ ap_ifname }}"
+          - type
+          - __ap
+      when:
+        - phone_mode == 'ap'
+        - not ap_interface.stat.exists
+
+    - name: Wait for NetworkManager to discover AP interface
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - device
+          - show
+          - "{{ ap_ifname }}"
+      register: ap_device
+      until: ap_device.rc == 0
+      retries: 10
+      delay: 1
+      changed_when: false
+      when: phone_mode == 'ap'
+
     - name: Inspect phone network
       ansible.builtin.import_tasks: ../tasks/inspect.yaml
 
@@ -14,12 +49,6 @@
       ansible.builtin.command:
         argv: "{{ phone_compose + ['exec', '-T', 'broker', 'mosquitto_pub', '-h', '127.0.0.1', '-t', 'iiot/verification', '-m', 'ok', '-q', '1'] }}"
       changed_when: false
-
-    - name: Install DHCP support for NetworkManager shared mode
-      ansible.builtin.apt:
-        name: dnsmasq-base
-        state: present
-      when: phone_mode == 'ap'
 
     - name: Prompt for AP password when not supplied via Vault
       ansible.builtin.pause:

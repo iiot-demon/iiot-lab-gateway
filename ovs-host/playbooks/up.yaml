@@ -26,13 +26,6 @@
       changed_when: false
       failed_when: "'via ' in old_route.stdout"
 
-    - name: Install OVS
-      ansible.builtin.apt:
-        name: openvswitch-switch
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-
     - name: Enable OVS
       ansible.builtin.systemd_service:
         name: openvswitch-switch

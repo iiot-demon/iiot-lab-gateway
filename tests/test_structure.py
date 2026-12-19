@@ -1,4 +1,5 @@
 import unittest
+import configparser
 from pathlib import Path
 import yaml
 
@@ -53,6 +54,26 @@ class StructureTests(unittest.TestCase):
         self.assertIn("ap_configure.changed", activate["when"][1])
         self.assertIn("ap_runtime.stdout_lines", activate["when"][1])
         self.assertIn("ap_address", activate["when"][1])
+
+    def test_complete_insecure_startup_imports_layers_in_order(self):
+        directory = ROOT / "insecure"
+        cfg = configparser.ConfigParser()
+        cfg.read(directory / "ansible.cfg")
+        sources = [entry.strip() for entry in cfg["defaults"]["inventory"].split(",")]
+        self.assertEqual(["../raspberry-host/host.ini", "../ovs-host/host.ini",
+                          "../gateway/host.ini", "../wifi-ap/host.ini"], sources)
+        for source in sources:
+            self.assertTrue((directory / source).is_file())
+        plays = yaml.safe_load((directory / "up.yaml").read_text())
+        self.assertTrue(plays[0]["any_errors_fatal"])
+        imports = [play["ansible.builtin.import_playbook"] for play in plays[1:]]
+        self.assertEqual([
+            "../raspberry-host/playbooks/up.yaml", "../ovs-host/playbooks/up.yaml",
+            "../gateway/playbooks/up.yaml", "../wifi-ap/playbooks/up.yaml",
+            "../gateway/playbooks/cloud-up.yaml", "../gateway/playbooks/verify.yaml",
+        ], imports)
+        for playbook in imports:
+            self.assertTrue((directory / playbook).is_file())
 
     def test_debian_ot_ansible_inventory(self):
         inv = (ROOT / 'ansible/inventory.example.ini').read_text()

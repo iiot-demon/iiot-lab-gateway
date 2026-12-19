@@ -1,0 +1,56 @@
+---
+# Orchestrate the existing Pi-local Scenario 1 layers; no legacy router or shell scripts.
+- name: Preflight the complete insecure gateway inventory
+  hosts: localhost
+  gather_facts: false
+  any_errors_fatal: true
+  tags: [preflight]
+  tasks:
+    - name: Require each layer to target only the local Raspberry Pi
+      ansible.builtin.assert:
+        that:
+          - groups.get(item, []) == ['localhost']
+          - ansible_connection == 'local'
+        fail_msg: "Missing or unexpected {{ item }} inventory. Run from insecure/ using its ansible.cfg."
+      loop: [raspberry, ovs, gateway, wifi_ap]
+
+    - name: Require matching settings in the existing inventories
+      ansible.builtin.assert:
+        that:
+          - >-
+            lookup('ansible.builtin.ini', item.key, section=item.left_section,
+                   file=playbook_dir + '/../' + item.left + '/host.ini') ==
+            lookup('ansible.builtin.ini', item.key, section=item.right_section,
+                   file=playbook_dir + '/../' + item.right + '/host.ini')
+        fail_msg: "Conflicting {{ item.key }} in {{ item.left }}/host.ini and {{ item.right }}/host.ini. Make them consistent before deployment."
+      loop:
+        - {key: uplink_ifname, left: raspberry-host, left_section: "raspberry:vars", right: wifi-ap, right_section: "wifi_ap:vars"}
+        - {key: mqtt_port, left: gateway, left_section: "gateway:vars", right: wifi-ap, right_section: "wifi_ap:vars"}
+        - {key: ot_address, left: gateway, left_section: "gateway:vars", right: wifi-ap, right_section: "wifi_ap:vars"}
+
+    - name: Require matching OVS and gateway overlay inventories
+      ansible.builtin.assert:
+        that:
+          - >-
+            lookup('ansible.builtin.ini', item, section='ovs:vars',
+                   file=playbook_dir + '/../ovs-host/host.ini') ==
+            lookup('ansible.builtin.ini', item, section='gateway:vars',
+                   file=playbook_dir + '/../gateway/host.ini')
+        fail_msg: "Conflicting {{ item }} in ovs-host/host.ini and gateway/host.ini."
+      loop: [bridge_name, tunnel_name, tunnel_local_ip, tunnel_remote_ip, tunnel_key,
+             tunnel_dst_port, ot_address, ot_mtu, underlay_ifname, cloud_bridge,
+             cloud_tunnel, cloud_key, cloud_address, cloud_peer_ip, cloud_mtu]
+
+    - name: Require matching underlay and tunnel source settings
+      ansible.builtin.assert:
+        that:
+          - ifname == underlay_ifname
+          - sim_ip.split('/')[0] == tunnel_local_ip
+        fail_msg: "The Ethernet address/interface must match the VXLAN local endpoint."
+
+- ansible.builtin.import_playbook: ../raspberry-host/playbooks/up.yaml
+- ansible.builtin.import_playbook: ../ovs-host/playbooks/up.yaml
+- ansible.builtin.import_playbook: ../gateway/playbooks/up.yaml
+- ansible.builtin.import_playbook: ../wifi-ap/playbooks/up.yaml
+- ansible.builtin.import_playbook: ../gateway/playbooks/cloud-up.yaml
+- ansible.builtin.import_playbook: ../gateway/playbooks/verify.yaml

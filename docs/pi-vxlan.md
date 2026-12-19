@@ -13,7 +13,7 @@ routed workflow. Stop legacy gateway containers before changing Ethernet.
 - Broker publishes on 172.30.88.1:1883. Gateway containers keep their normal
   Docker bridge; the collector reaches the OT network using the Pi's connected
   route (Docker's normal outbound masquerade), not a direct OVS veth.
-- Phone AP and receiver have an optional separate [Ansible lifecycle](../wifi-ap/README.md); cloud forwarding remains deferred.
+- Phone AP and receiver have a separate [Ansible lifecycle](../wifi-ap/README.md). Cloud forwarding uses the separate cloud VXLAN and guard.
 
 ## Requirements
 NetworkManager, Docker Engine and Compose v2 with --wait support, Ansible Core,
@@ -28,6 +28,13 @@ ownership. Inspect and remove that empty lab bridge before deployment.
 The old empty br-iiot bridge can remain unused.
 
 ## Start
+
+For the full Scenario 1 gateway, use [the combined Ansible entry point](../insecure/README.md):
+
+    cd ~/iiot-lab-gateway/insecure
+    ansible-playbook up.yaml -K
+
+Or start core layers separately:
 
     cd ~/iiot-lab-gateway
     ansible-playbook -i raspberry-host/host.ini raspberry-host/playbooks/up.yaml -K

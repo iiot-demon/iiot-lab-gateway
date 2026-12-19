@@ -38,6 +38,12 @@ jobs:
               ansible-playbook -i "$layer/host.ini" --syntax-check "$playbook"
             done
           done
+      - name: Check combined insecure gateway playbook and inventory
+        working-directory: insecure
+        run: |
+          ansible-playbook --syntax-check up.yaml
+          ansible-playbook --list-hosts up.yaml
+          ansible-playbook --tags preflight up.yaml
       - name: Compile Python
         run: python -m compileall -q services
       - name: Run unit tests

@@ -4,7 +4,14 @@ Raspberry Pi edge/security gateway for the `iiot-demon` industrial IoT laborator
 
 ## Scenario 1 — VXLAN local Ansible workflow (recommended)
 
-See [Pi VXLAN deployment](docs/pi-vxlan.md). Configure `raspberry-host`,
+Start the complete insecure gateway with one Ansible invocation:
+
+```bash
+cd ~/iiot-lab-gateway/insecure
+ansible-playbook up.yaml -K
+```
+
+See [complete startup](insecure/README.md) for prerequisites and [Pi VXLAN deployment](docs/pi-vxlan.md) for individual layer operations. Configure `raspberry-host`,
 `ovs-host` and `gateway` in that order, then optionally [wifi-ap](wifi-ap/README.md). The physical Ethernet is transport
 only (Pi 192.168.10.1, Debian 192.168.10.2). The OT overlay is 172.30.88.0/24.
 The legacy routed workflow below remains for compatibility; do not mix it
@@ -51,7 +58,7 @@ images are already cached.
 
 **Safety:** Keep OT traffic in a physically controlled lab, never expose these services to the public internet. Existing Ethernet packet loss (~90%) must be resolved before treating any successful Modbus probe as reliable.
 
-## Quick start — Pi-local (primary workflow)
+## Quick start — legacy Pi-local lifecycle
 
 Clone or update this repository **on the Raspberry Pi**. Debian invokes the
 Pi-local lifecycle commands over SSH via the infra repository's gateway client.

@@ -26,13 +26,17 @@
         argv: [ip, -j, route, get, "{{ lookup('ansible.builtin.env', 'SSH_CONNECTION').split()[0] }}"]
       register: ssh_route
       changed_when: false
-      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+      when:
+        - needs_underlay_change | bool
+        - lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
 
     - name: Refuse changing the current Ethernet SSH transport
       ansible.builtin.assert:
         that: (ssh_route.stdout | from_json)[0].dev == uplink_ifname
-        fail_msg: "Reconnect via Wi-Fi SSH or use the Pi console."
-      when: lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
+        fail_msg: "The Ethernet profile needs reconfiguration. Reconnect via Wi-Fi SSH or use the Pi console."
+      when:
+        - needs_underlay_change | bool
+        - lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0
 
     - name: Refuse clearing unexpected saved Ethernet routes
       ansible.builtin.assert:
@@ -58,7 +62,9 @@
     - name: Create persistent Ethernet profile if absent
       ansible.builtin.command:
         argv: [nmcli, connection, add, type, ethernet, ifname, "{{ ifname }}", con-name, "{{ conn_name }}", connection.autoconnect, "no"]
-      when: profile_binding.rc != 0
+      when:
+        - needs_underlay_change | bool
+        - profile_binding.rc != 0
 
     - name: Configure static transport without a default route or legacy OT route
       ansible.builtin.command:

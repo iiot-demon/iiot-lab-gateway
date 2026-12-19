@@ -1,6 +1,8 @@
 # Scenario 1 — complete insecure gateway startup
 
-Run on the Raspberry Pi console or via its existing Wi-Fi management path:
+Run on the Raspberry Pi console or via its existing Wi-Fi management path.
+Ethernet SSH is also accepted when the underlay already matches the requested
+configuration; actual Ethernet reconfiguration still requires Wi-Fi SSH or console:
 
 ```bash
 cd ~/iiot-lab-gateway/insecure

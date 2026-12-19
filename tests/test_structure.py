@@ -75,6 +75,25 @@ class StructureTests(unittest.TestCase):
         for playbook in imports:
             self.assertTrue((directory / playbook).is_file())
 
+    def test_ethernet_ssh_guard_only_runs_for_real_underlay_changes(self):
+        playbook = yaml.safe_load((ROOT / "raspberry-host/playbooks/up.yaml").read_text())
+        tasks = {task["name"]: task for task in playbook[0]["tasks"]}
+        for name in ("Require Wi-Fi SSH or console for underlay changes",
+                     "Refuse changing the current Ethernet SSH transport"):
+            conditions = tasks[name]["when"]
+            self.assertIn("needs_underlay_change | bool", conditions)
+            self.assertIn("lookup('ansible.builtin.env', 'SSH_CONNECTION') | length > 0", conditions)
+        guard = tasks["Refuse changing the current Ethernet SSH transport"]
+        self.assertIn("uplink_ifname", guard["ansible.builtin.assert"]["that"])
+        for task in tasks.values():
+            cmd = task.get("ansible.builtin.command", {})
+            argv = cmd.get("argv", [])
+            if argv[:1] == ["nmcli"] and (
+                argv[1:3] in [["connection", "add"], ["connection", "modify"]]
+                or "up" in argv
+            ):
+                self.assertIn("needs_underlay_change | bool", task["when"])
+
     def test_debian_ot_ansible_inventory(self):
         inv = (ROOT / 'ansible/inventory.example.ini').read_text()
         self.assertIn('ansible_host=192.168.10.1', inv)

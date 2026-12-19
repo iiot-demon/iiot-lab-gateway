@@ -45,6 +45,28 @@
       no_log: true
       when: phone_mode == 'ap'
 
+    - name: Read current AP profile settings without exposing the password
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - --escape
+          - "no"
+          - --show-secrets
+          - --get-values
+          - "802-11-wireless.mode,802-11-wireless.ssid,802-11-wireless-security.key-mgmt,802-11-wireless-security.psk,ipv4.method,ipv4.addresses,ipv4.never-default,ipv6.method,connection.autoconnect"
+          - connection
+          - show
+          - id
+          - "{{ ap_conn_name }}"
+      register: ap_saved_settings
+      changed_when: false
+      no_log: true
+      environment:
+        LC_ALL: C
+      when:
+        - phone_mode == 'ap'
+        - ap_profile.rc == 0
+
     - name: Create dedicated Wi-Fi profile if absent
       ansible.builtin.command:
         argv: [nmcli, connection, add, type, wifi, ifname, "{{ ap_ifname }}", con-name, "{{ ap_conn_name }}", ssid, "{{ ap_ssid }}", connection.autoconnect, "no"]
@@ -78,13 +100,34 @@
           - disabled
           - connection.autoconnect
           - "yes"
+      register: ap_configure
       no_log: true
+      when:
+        - phone_mode == 'ap'
+        - >-
+          ap_profile.rc != 0 or
+          (ap_saved_settings.stdout_lines | default([])) !=
+          ['ap', ap_ssid, 'wpa-psk', (ap_secret | string), 'shared',
+           ap_address, 'yes', 'disabled', 'yes']
+
+    - name: Check whether the desired AP is already fully active
+      ansible.builtin.command:
+        argv: [nmcli, --escape, "no", --get-values, "GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS", device, show, "{{ ap_ifname }}"]
+      register: ap_runtime
+      changed_when: false
+      environment:
+        LC_ALL: C
       when: phone_mode == 'ap'
 
     - name: Activate dedicated AP
       ansible.builtin.command:
-        argv: [nmcli, --wait, "30", connection, up, id, "{{ ap_conn_name }}", ifname, "{{ ap_ifname }}"]
-      when: phone_mode == 'ap'
+        argv: [nmcli, --wait, "{{ ap_activation_timeout | default(90) | string }}", connection, up, id, "{{ ap_conn_name }}", ifname, "{{ ap_ifname }}"]
+      when:
+        - phone_mode == 'ap'
+        - >-
+          ap_configure.changed or
+          (ap_runtime.stdout_lines != ['100 (connected)', ap_conn_name, ap_address]) or
+          (ap_force_reactivate | default(false) | bool)
 
     - name: Verify access point
       ansible.builtin.import_tasks: ../tasks/verify-ap.yaml

@@ -38,6 +38,22 @@ class StructureTests(unittest.TestCase):
                 self.assertNotIn("--build", content)
                 self.assertIn("--no-build", content)
 
+    def test_wifi_ap_activation_is_conditional_and_waits_longer(self):
+        playbook = yaml.safe_load((ROOT / "wifi-ap/playbooks/up.yaml").read_text())
+        tasks = {task["name"]: task for task in playbook[0]["tasks"]}
+        saved = tasks["Read current AP profile settings without exposing the password"]
+        self.assertTrue(saved["no_log"])
+        self.assertFalse(saved["changed_when"])
+        self.assertIn("--show-secrets", saved["ansible.builtin.command"]["argv"])
+        configure = tasks["Configure AP and shared IPv4 DHCP without changing uplink"]
+        self.assertTrue(configure["no_log"])
+        self.assertIn("ap_saved_settings.stdout_lines", configure["when"][1])
+        activate = tasks["Activate dedicated AP"]
+        self.assertIn("default(90)", activate["ansible.builtin.command"]["argv"][2])
+        self.assertIn("ap_configure.changed", activate["when"][1])
+        self.assertIn("ap_runtime.stdout_lines", activate["when"][1])
+        self.assertIn("ap_address", activate["when"][1])
+
     def test_debian_ot_ansible_inventory(self):
         inv = (ROOT / 'ansible/inventory.example.ini').read_text()
         self.assertIn('ansible_host=192.168.10.1', inv)

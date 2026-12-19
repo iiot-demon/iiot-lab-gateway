@@ -9,6 +9,15 @@ It never repurposes wlan0. The AP password is prompted privately or supplied
 as ap_password using Ansible Vault; do not commit it. The saved NM profile
 is retained on down, with autoconnect disabled.
 
+On up, the saved profile (including its password) is compared privately to
+requested settings. An unchanged, fully activated AP with the expected IPv4
+address is reused instead of disconnected and restarted. If the password or
+other managed fields change, the AP is reactivated, which may briefly affect
+clients and a shared physical radio. Activation waits up to 90 seconds by
+default; override with `-e ap_activation_timeout=120` if needed. To explicitly
+reapply a saved profile, use `-e ap_force_reactivate=true`.
+The saved password is never printed by Ansible.
+
 If no second radio is available, set phone_mode=existing in host.ini.
 No AP is created: join the phone to the same existing Wi-Fi as the Pi.
 The receiver binds only to the current IPv4 address of wlan0. If DHCP

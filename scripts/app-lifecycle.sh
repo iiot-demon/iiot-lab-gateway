@@ -8,7 +8,7 @@ case "${1:-}" in
   up)
     mkdir -p "$ROOT/runtime/security"
     "${C[@]}" config --quiet
-    "${C[@]}" up -d --build --wait --wait-timeout 120
+    "${C[@]}" up -d --no-build --pull missing --wait --wait-timeout 120
     echo '[CHANGED] Application stack converged (Compose up requested)'
     bash "$0" verify --local
     ;;

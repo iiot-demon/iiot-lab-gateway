@@ -27,6 +27,6 @@
         timeout: 15
     - name: Start forwarder without recreating core services
       ansible.builtin.command:
-        argv: "{{ gateway_compose + ['--profile', 'cloud', 'up', '-d', '--build', '--no-deps', 'cloud-forwarder'] }}"
+        argv: "{{ gateway_compose + ['--profile', 'cloud', 'up', '-d', '--no-build', '--pull', 'missing', '--no-deps', 'cloud-forwarder'] }}"
     - name: Verify forwarder connectivity
       ansible.builtin.import_tasks: ../tasks/cloud-verify.yaml

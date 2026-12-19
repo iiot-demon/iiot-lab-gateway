@@ -1,6 +1,6 @@
 # Phone accelerometer — local Ansible lifecycle
 
-Run after gateway/up.yaml. This reuses the existing wifi-accelerometer
+Run after gateway/up.yaml. The receiver uses the prebuilt shared gateway image; no build takes place on the Pi. See [image publishing and refresh](../README.md#prebuilt-gateway-images). This reuses the existing wifi-accelerometer
 container (UDP 5005 to MQTT factory/ot/phone/accelerometer).
 
 Default phone_mode=ap configures a dedicated AP-capable wlan1 using

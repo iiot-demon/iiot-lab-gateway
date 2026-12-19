@@ -1,0 +1,13 @@
+---
+- name: Refresh prebuilt gateway images without restarting containers
+  hosts: gateway
+  gather_facts: false
+  become: true
+  vars_files: [../vars.yml]
+  environment: "{{ gateway_environment }}"
+  tasks:
+    - name: Pull broker and shared gateway service image
+      ansible.builtin.command:
+        argv: "{{ gateway_compose + ['pull', 'broker', 'modbus-collector'] }}"
+      register: gateway_pull
+      changed_when: gateway_pull.stderr is search('Downloaded newer image|Pull complete|Download complete')

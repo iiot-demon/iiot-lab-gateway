@@ -16,8 +16,8 @@ services:
       start_period: 5s
 
   modbus-collector:
-    build:
-      context: ./services
+    image: "${GATEWAY_IMAGE:-ghcr.io/iiot-demon/iiot-lab-gateway:main}"
+    pull_policy: missing
     command: ["python", "-u", "modbus_collector.py"]
     restart: unless-stopped
     environment:
@@ -31,8 +31,8 @@ services:
         condition: service_healthy
 
   wifi-accelerometer:
-    build:
-      context: ./services
+    image: "${GATEWAY_IMAGE:-ghcr.io/iiot-demon/iiot-lab-gateway:main}"
+    pull_policy: missing
     command: ["python", "-u", "udp_receiver.py"]
     restart: unless-stopped
     environment:
@@ -51,8 +51,8 @@ services:
   # OUTBOUND via the configured upstream (br-cloud in the VXLAN lab); it does not accept cloud-to-OT commands.
   cloud-forwarder:
     profiles: [cloud]
-    build:
-      context: ./services
+    image: "${GATEWAY_IMAGE:-ghcr.io/iiot-demon/iiot-lab-gateway:main}"
+    pull_policy: missing
     command: ["python", "-u", "cloud_forwarder.py"]
     restart: unless-stopped
     environment:

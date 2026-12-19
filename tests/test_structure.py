@@ -13,6 +13,31 @@ class StructureTests(unittest.TestCase):
         self.assertIn("MQTT_BIND_IP", config["services"]["broker"]["ports"][0])
         self.assertIn("UDP_BIND_IP", config["services"]["wifi-accelerometer"]["ports"][0])
 
+    def test_gateway_services_use_one_prebuilt_image(self):
+        services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]
+        images = set()
+        for name in ("modbus-collector", "wifi-accelerometer", "cloud-forwarder"):
+            service = services[name]
+            self.assertNotIn("build", service)
+            self.assertEqual("missing", service["pull_policy"])
+            images.add(service["image"])
+        self.assertEqual({"${GATEWAY_IMAGE:-ghcr.io/iiot-demon/iiot-lab-gateway:main}"}, images)
+
+    def test_deployment_paths_never_build(self):
+        paths = [
+            "gateway/playbooks/up.yaml",
+            "gateway/playbooks/cloud-up.yaml",
+            "wifi-ap/playbooks/up.yaml",
+            "ansible/playbooks/deploy.yml",
+            "ansible/playbooks/cloud-forwarder.yml",
+            "scripts/app-lifecycle.sh",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                content = (ROOT / path).read_text()
+                self.assertNotIn("--build", content)
+                self.assertIn("--no-build", content)
+
     def test_debian_ot_ansible_inventory(self):
         inv = (ROOT / 'ansible/inventory.example.ini').read_text()
         self.assertIn('ansible_host=192.168.10.1', inv)

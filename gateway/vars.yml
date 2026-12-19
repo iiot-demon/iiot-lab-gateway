@@ -8,6 +8,7 @@ gateway_compose:
   - -f
   - "{{ gateway_root }}/compose.yaml"
 gateway_environment:
+  GATEWAY_IMAGE: "{{ gateway_image | default('ghcr.io/iiot-demon/iiot-lab-gateway:main') }}"
   MQTT_BIND_IP: "{{ ot_address.split('/')[0] }}"
   MQTT_BIND_PORT: "{{ mqtt_port | string }}"
   COMPOSE_PROFILES: ""

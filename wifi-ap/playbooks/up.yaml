@@ -100,9 +100,9 @@
 
     - name: Start only the phone receiver without recreating broker
       ansible.builtin.command:
-        argv: "{{ phone_compose + ['up', '-d', '--build', '--no-deps', 'wifi-accelerometer'] }}"
+        argv: "{{ phone_compose + ['up', '-d', '--no-build', '--pull', 'missing', '--no-deps', 'wifi-accelerometer'] }}"
       register: phone_up
-      changed_when: phone_up.stderr is search('Created|Started|Recreated|Built|Creating|Starting|Recreating')
+      changed_when: phone_up.stderr is search('Created|Started|Recreated|Creating|Starting|Recreating')
 
     - name: Verify receiver configuration
       ansible.builtin.import_tasks: ../tasks/verify-receiver.yaml

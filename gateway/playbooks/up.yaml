@@ -18,9 +18,9 @@
 
     - name: Start core gateway services only
       ansible.builtin.command:
-        argv: "{{ gateway_compose + ['up', '-d', '--build', '--wait', '--wait-timeout', '120', 'broker', 'modbus-collector'] }}"
+        argv: "{{ gateway_compose + ['up', '-d', '--no-build', '--pull', 'missing', '--wait', '--wait-timeout', '120', 'broker', 'modbus-collector'] }}"
       register: gateway_up
-      changed_when: gateway_up.stderr is search('Created|Started|Recreated|Built|Creating|Starting|Recreating')
+      changed_when: gateway_up.stderr is search('Created|Started|Recreated|Creating|Starting|Recreating')
 
     - name: Verify local services
       ansible.builtin.import_tasks: ../tasks/verify-local.yaml

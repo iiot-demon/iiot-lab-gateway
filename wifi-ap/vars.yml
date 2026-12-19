@@ -8,6 +8,7 @@ phone_compose:
   - -f
   - "{{ phone_root }}/compose.yaml"
 phone_environment:
+  GATEWAY_IMAGE: "{{ gateway_image | default('ghcr.io/iiot-demon/iiot-lab-gateway:main') }}"
   MQTT_BIND_IP: "{{ ot_address.split('/')[0] }}"
   MQTT_BIND_PORT: "{{ mqtt_port | string }}"
   UDP_BIND_IP: "{{ phone_ip | default('127.0.0.1') }}"

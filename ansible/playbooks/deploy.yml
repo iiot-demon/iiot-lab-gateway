@@ -11,7 +11,6 @@
         mode: '0755'
       loop:
         - ""
-        - services
         - mosquitto
         - config
         - runtime
@@ -22,13 +21,6 @@
         src: "{{ playbook_dir }}/../../compose.yaml"
         dest: "{{ gateway_deploy_dir }}/compose.yaml"
         mode: '0644'
-
-    - name: Copy container service source
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../../services/"
-        dest: "{{ gateway_deploy_dir }}/services/"
-        mode: '0644'
-        directory_mode: '0755'
 
     - name: Copy insecure Mosquitto policy
       ansible.builtin.copy:
@@ -56,9 +48,9 @@
 
     - name: Start gateway containers (no wlan0/network-manager changes)
       ansible.builtin.command:
-        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", up, -d, --build]
+        argv: [docker, compose, --env-file, "{{ gateway_deploy_dir }}/config/gateway.env", -f, "{{ gateway_deploy_dir }}/compose.yaml", up, -d, --no-build, --pull, missing]
       register: deploy_result
-      changed_when: "'Started' in deploy_result.stderr or 'Created' in deploy_result.stderr or 'Recreated' in deploy_result.stderr or 'Built' in deploy_result.stderr"
+      changed_when: "'Started' in deploy_result.stderr or 'Created' in deploy_result.stderr or 'Recreated' in deploy_result.stderr"
 
     - name: Show deployment result
       ansible.builtin.debug:

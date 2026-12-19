@@ -22,7 +22,9 @@
           - cloud
           - up
           - -d
-          - --build
+          - --no-build
+          - --pull
+          - missing
           - cloud-forwarder
 
     - name: Check that the cloud forwarder container is running

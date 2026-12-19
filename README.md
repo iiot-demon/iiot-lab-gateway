@@ -10,6 +10,35 @@ only (Pi 192.168.10.1, Debian 192.168.10.2). The OT overlay is 172.30.88.0/24.
 The legacy routed workflow below remains for compatibility; do not mix it
 with VXLAN.
 
+## Prebuilt gateway images
+
+GitHub Actions validates the repository, then publishes the shared service
+image for Linux ARM64 and AMD64 to GHCR on successful main builds.
+The three Python services share this image; the Mosquitto broker uses its
+upstream image. Deployment uses cached images if present, pulls missing
+images, and never builds on the Pi.
+
+Wait for the [Actions workflow](https://github.com/iiot-demon/iiot-lab-gateway/actions)
+to publish successfully before the first deployment. If the GHCR package is
+private, authenticate as the root Docker user on the Pi with a classic PAT
+with `read:packages` and package access (`sudo docker login ghcr.io`).
+Alternatively, the package owner may intentionally make the package public.
+
+Refresh cached images without restarting services:
+
+```bash
+ansible-playbook -i gateway/host.ini gateway/playbooks/images.yaml -K
+```
+
+Then run the relevant gateway, Wi-Fi or cloud up playbook to apply the new
+image. For reproducible deployments, select a CI-published commit tag via
+`-e gateway_image=ghcr.io/iiot-demon/iiot-lab-gateway:sha-COMMIT_SHA`
+on the images and up playbooks (use the same image reference for each layer).
+Legacy Compose paths can set `GATEWAY_IMAGE` directly. Offline hosts can
+receive a matching-architecture image via Docker save/load with the same tag;
+the deployment reuses it without a registry connection when all required
+images are already cached.
+
 ## Legacy Scenario 1 — routed baseline
 
 - **SSH orchestration:** the Debian VM (`192.168.10.3`) connects to `yhwach@192.168.10.1` on Pi `eth0` over the OT Ethernet link. This intentionally shares OT and management in Scenario 1.

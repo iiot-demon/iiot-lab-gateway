@@ -1,0 +1,28 @@
+---
+- name: Verify the staged Pi Wazuh monitoring artifacts (not live enrollment)
+  hosts: wazuh
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../roles/wazuh_agent/defaults/main.yml
+  tasks:
+    - name: Require execution on the local gateway
+      ansible.builtin.assert:
+        that:
+          - groups.get('wazuh', []) == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+    - name: Validate staged XML, SCA and audit rules
+      ansible.builtin.command:
+        argv: >-
+          {{
+            [ansible_playbook_python, playbook_dir + '/../tests/verify_staged.py',
+             wazuh_stage_dir, '--iiot-log',
+             (wazuh_iiot_events_log if wazuh_iiot_events_log else wazuh_checkout_root + '/runtime/security/events.jsonl'),
+             '--suricata-path', wazuh_suricata_eve_path] +
+            (['--suricata'] if wazuh_collect_suricata | bool else []) +
+            (['--nftables'] if wazuh_collect_nftables | bool else []) +
+            (['--docker'] if wazuh_collect_docker_events | bool else []) +
+            (['--secure-mqtt'] if wazuh_secure_mqtt_conf else [])
+          }}
+      changed_when: false

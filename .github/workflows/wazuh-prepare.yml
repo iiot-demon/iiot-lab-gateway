@@ -1,0 +1,39 @@
+name: Validate Pi Wazuh preparation
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wazuh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'ansible-core>=2.17,<2.21' PyYAML
+      - name: Syntax check
+        run: |
+          ansible-playbook --syntax-check playbooks/up.yaml
+          ansible-playbook --syntax-check playbooks/verify.yaml
+      - name: Render gateway preparation and verify idempotence
+        env:
+          ANSIBLE_NOCOLOR: '1'
+        run: |
+          set -euo pipefail
+          args=(-e wazuh_stage_dir=/tmp/iiot-wazuh-ci/gateway)
+          ansible-playbook playbooks/up.yaml "${args[@]}"
+          ansible-playbook playbooks/verify.yaml "${args[@]}"
+          ansible-playbook playbooks/up.yaml "${args[@]}" | tee /tmp/wazuh-rerun.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' /tmp/wazuh-rerun.log
+      - name: Render opt-in monitoring features
+        run: |
+          args=(-e '{"wazuh_stage_dir":"/tmp/iiot-wazuh-ci/optional","wazuh_collect_suricata":true,"wazuh_collect_nftables":true,"wazuh_collect_docker_events":true,"wazuh_secure_mqtt_conf":"/tmp/example-gateway/mosquitto/secure.conf"}')
+          ansible-playbook playbooks/up.yaml "${args[@]}"
+          ansible-playbook playbooks/verify.yaml "${args[@]}"

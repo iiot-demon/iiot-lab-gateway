@@ -103,3 +103,18 @@ port mappings. See [Pi-local lifecycle](docs/pi-local.md#routed-ot-upgrade).
 ## Debian cloud VXLAN simulation
 
 See [local cloud VXLAN workflow](docs/cloud-vxlan.md) for the separate cloud network and coordinated Ansible deployment.
+
+## Optional Wazuh endpoint monitoring preparation
+
+Prepare monitoring on the Raspberry Pi itself (not in the parent project or a
+container):
+
+```bash
+cd ~/iiot-lab-gateway/wazuh
+ansible-playbook playbooks/up.yaml -K
+ansible-playbook playbooks/verify.yaml -K
+```
+
+See [Wazuh preparation](wazuh/README.md) and [future Cloud enrollment](docs/wazuh.md).
+The playbooks stage local agent monitoring configuration, SCA and audit rules only;
+they do not install or enroll agents or change the insecure startup.

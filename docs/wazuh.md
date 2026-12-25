@@ -1,15 +1,27 @@
-# Wazuh Cloud integration — later increment
+# Wazuh Cloud integration — Raspberry Pi gateway
 
-The initial insecure profile provides only JSONL events from invalid UDP packets, written to `runtime/security/events.jsonl`. No agent or cloud credentials are shipped.
+The Wazuh agent belongs on the Raspberry Pi host OS. The independent preparation
+layer is [wazuh/](../wazuh/README.md). Run locally from the gateway checkout:
 
-To connect to hosted Wazuh Cloud later:
+```bash
+cd ~/iiot-lab-gateway/wazuh
+ansible-playbook playbooks/up.yaml -K
+ansible-playbook playbooks/verify.yaml -K
+```
 
-1. Create a Wazuh Cloud deployment and obtain the provider-generated **agent enrollment command** and supported package for Pi's architecture. Do not copy tokens into Git.
-2. Install the agent on the Raspberry Pi **host OS**; the central manager remains in Wazuh Cloud.
-3. Add the provided `wazuh/localfile-snippet.xml` `<localfile>` block under the existing agent `<ossec_config>` and restart the agent.
-4. In the cloud ruleset editor, add custom matching rule(s) for `event_type=iiot_invalid_udp_packet`.
-5. Test using a malformed datagram; verify its JSON event appears in the cloud.
+This stages monitoring artifacts only. The gateway already writes invalid UDP
+packet security events to `runtime/security/events.jsonl` in its checkout; the
+role derives the actual path. The earlier `localfile-snippet.xml` is a legacy
+example for deployments under `/opt`; prefer the generated configuration fragment.
 
-Do not ship every accelerometer sample to Wazuh. Node-RED gets process telemetry; Wazuh gets host and security events.
+When Wazuh Cloud is provisioned, use the provider-generated enrollment settings
+for the Pi architecture and the deployed agent version. Keep keys outside Git,
+review and merge the staged fragment into the enrolled agent's existing local
+configuration, then validate the security event ingestion and create Cloud-side
+rules (starting with `iiot_invalid_udp_packet`). See the preparation README for
+full activation and verification steps.
 
-No claim that custom rules, agent enrollment, Suricata monitoring or cloud detection are currently active.
+Do not ship every accelerometer sample to Wazuh. Node-RED gets process telemetry;
+Wazuh gets host and security events. Cloud connectivity must never be required
+for local process control. No Cloud enrollment, custom detection rules or live
+Suricata monitoring is claimed active yet.

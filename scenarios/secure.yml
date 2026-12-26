@@ -11,3 +11,8 @@ must_implement:
   - Android_payload_authentication_and_anti_replay
   - runtime_end_to_end_and_security_tests
 note: A/B OS update and hardware redundancy deliberately outside project scope.
+
+pki_transport:
+  status: implemented_requires_live_acceptance
+  entrypoint: secure/lifecycle.sh
+  note: PKI transport profile is separate from the unfinished full security scenario.

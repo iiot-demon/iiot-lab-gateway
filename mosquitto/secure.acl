@@ -1,0 +1,22 @@
+# CN mapped to username by the broker after mTLS.
+user gateway-health
+topic write iiot/health
+
+user gateway-collector
+topic write factory/ot/temperature
+topic write factory/ot/level
+topic write factory/ot/heater
+topic write factory/ot/valve
+topic write factory/ot/gateway/status
+
+user camera-mqtt
+topic write factory/ot/camera/camera-01
+
+user environment-mqtt
+topic write factory/ot/environment/environment-01
+
+user energy-mqtt
+topic write factory/ot/energy/energy-01
+
+user gateway-forwarder-source
+topic read factory/ot/#

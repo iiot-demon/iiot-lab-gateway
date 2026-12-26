@@ -1,0 +1,85 @@
+---
+hardening_admin: yhwach
+# Explicitly set your actual management addresses before up.
+hardening_ssh_sources: []
+hardening_confirm_healthy_storage: false
+hardening_confirm_key_access: false
+hardening_confirm_access: false
+hardening_vxlan_interface: eth0
+hardening_vxlan_local: 192.168.10.1
+hardening_vxlan_peer: 192.168.10.2
+hardening_vxlan_port: 4789
+
+hardening_state: /var/lib/iiot-pi-hardening
+hardening_config: /etc/iiot-pi-hardening
+hardening_table: iiot_pi_host
+hardening_firewall_unit: iiot-pi-host-firewall.service
+hardening_timer: iiot-pi-hardening-rollback.timer
+hardening_rollback_unit: iiot-pi-hardening-rollback.service
+hardening_ssh_file: /etc/ssh/sshd_config.d/00-iiot-pi-hardening.conf
+hardening_sudo_file: /etc/sudoers.d/99-iiot-pi-hardening
+hardening_sysctl_file: /etc/sysctl.d/99-iiot-pi-hardening.conf
+hardening_journal_file: /etc/systemd/journald.conf.d/99-iiot-pi-hardening.conf
+hardening_core_file: /etc/systemd/coredump.conf.d/99-iiot-pi-hardening.conf
+hardening_audit_file: /etc/audit/rules.d/60-iiot-pi-hardening.rules
+hardening_nft_file: "{{ hardening_config }}/host.nft"
+hardening_units_dir: /etc/systemd/system
+hardening_managed_files:
+  - "{{ hardening_ssh_file }}"
+  - "{{ hardening_sudo_file }}"
+  - "{{ hardening_sysctl_file }}"
+  - "{{ hardening_journal_file }}"
+  - "{{ hardening_core_file }}"
+  - "{{ hardening_audit_file }}"
+  - "{{ hardening_nft_file }}"
+  - "{{ hardening_units_dir }}/{{ hardening_firewall_unit }}"
+  - "{{ hardening_units_dir }}/{{ hardening_timer }}"
+  - "{{ hardening_units_dir }}/{{ hardening_rollback_unit }}"
+hardening_audit_paths:
+  - "{{ hardening_config }}"
+  - "{{ hardening_ssh_file }}"
+  - "{{ hardening_sudo_file }}"
+  - "{{ hardening_sysctl_file }}"
+  - "{{ hardening_journal_file }}"
+  - "{{ hardening_core_file }}"
+  - "{{ hardening_audit_file }}"
+hardening_packages: [auditd, nftables, apparmor-utils, smartmontools, debsums]
+hardening_services:
+  - ssh.service
+  - NetworkManager.service
+  - docker.service
+  - openvswitch-switch.service
+  - iiot-cloud-guard.service
+  - iiot-suricata.service
+  - wazuh-agent.service
+  - tailscaled.service
+hardening_ssh_policy:
+  PermitRootLogin: "no"
+  PasswordAuthentication: "no"
+  KbdInteractiveAuthentication: "no"
+  PubkeyAuthentication: "yes"
+  PermitEmptyPasswords: "no"
+  X11Forwarding: "no"
+  AllowAgentForwarding: "no"
+hardening_sysctl_min:
+  kernel.randomize_va_space: 2
+  kernel.kptr_restrict: 2
+  kernel.dmesg_restrict: 1
+  kernel.yama.ptrace_scope: 1
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1
+  fs.protected_fifos: 2
+  fs.protected_regular: 2
+  net.ipv4.tcp_syncookies: 1
+hardening_ipv4_keys: [accept_redirects, secure_redirects, send_redirects, accept_source_route]
+hardening_ipv6_keys: [accept_redirects, accept_source_route]
+hardening_journal_settings:
+  Storage: persistent
+  Compress: "yes"
+  SystemMaxUse: 128M
+  SystemKeepFree: 1G
+  RuntimeMaxUse: 64M
+  MaxRetentionSec: 14day
+hardening_core_settings:
+  Storage: none
+  ProcessSizeMax: "0"

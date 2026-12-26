@@ -1,0 +1,74 @@
+---
+- name: Check required local executables
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/usr/sbin/sshd, /usr/sbin/visudo, /usr/sbin/nft, /usr/sbin/auditctl, /usr/sbin/sysctl, /usr/bin/ansible-playbook, /usr/bin/systemd-analyze]
+  register: hardening_commands
+- name: Require dependencies (run prepare if missing)
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "Missing {{ item.item }}; install prerequisites on healthy media."
+  loop: "{{ hardening_commands.results }}"
+- name: Check SSH and audit daemon state
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop: [ssh.service, auditd.service]
+  changed_when: false
+  check_mode: false
+- name: Detect socket-activated SSH
+  ansible.builtin.command: systemctl is-active ssh.socket
+  register: hardening_ssh_socket
+  changed_when: false
+  failed_when: hardening_ssh_socket.rc == 0
+  check_mode: false
+- name: Check audit daemon is enabled
+  ansible.builtin.command: systemctl is-enabled auditd.service
+  register: hardening_audit_enabled
+  changed_when: false
+  failed_when: hardening_audit_enabled.stdout | trim != 'enabled'
+  check_mode: false
+- name: Check audit state is mutable
+  ansible.builtin.command: auditctl -s
+  register: hardening_audit_status
+  changed_when: false
+  failed_when: not (hardening_audit_status.stdout is search('(?m)^enabled\s+1$'))
+  check_mode: false
+- name: Check persistent audit policy does not become immutable
+  ansible.builtin.shell: |
+    grep -Eh '^\s*-e\s+2(\s|$)' /etc/audit/rules.d/*.rules
+  register: hardening_audit_immutable
+  changed_when: false
+  failed_when: hardening_audit_immutable.rc != 1
+  check_mode: false
+- name: Validate existing SSH and sudo configuration
+  ansible.builtin.command: "{{ item }}"
+  loop: ["/usr/sbin/sshd -t", "/usr/sbin/visudo -c"]
+  changed_when: false
+  check_mode: false
+- name: Find private SSH host keys
+  ansible.builtin.find:
+    paths: /etc/ssh
+    patterns: "ssh_host_*_key"
+    file_type: file
+  register: hardening_host_keys
+- name: Verify root-only private host keys
+  ansible.builtin.assert:
+    that:
+      - item.uid == 0
+      - item.mode in ['0400', '0600']
+  loop: "{{ hardening_host_keys.files }}"
+- name: Inspect protected account and sudo files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop: [/etc/shadow, /etc/gshadow, /etc/sudoers]
+  register: hardening_sensitive
+- name: Verify owner and restrictive permissions
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - not item.stat.islnk
+      - item.stat.uid == 0
+      - item.stat.mode in ['0400','0440','0600','0640']
+  loop: "{{ hardening_sensitive.results }}"

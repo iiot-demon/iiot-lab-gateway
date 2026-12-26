@@ -1,0 +1,37 @@
+---
+- name: Clear a successfully rolled back transaction for reapplication
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - ansible.builtin.import_tasks: ../tasks/load-state.yaml
+    - name: Require completed rollback
+      ansible.builtin.stat:
+        path: "{{ hardening_state }}/rolled-back"
+      register: hardening_reset_mark
+    - name: Refuse resetting active or failed transaction
+      ansible.builtin.assert:
+        that: hardening_reset_mark.stat.exists
+    - name: Check that managed paths are absent
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop: "{{ hardening_managed_files + [hardening_config] }}"
+      register: hardening_reset_paths
+    - name: Require no leftover configuration
+      ansible.builtin.assert:
+        that: not item.stat.exists
+      loop: "{{ hardening_reset_paths.results }}"
+    - name: Require no owned firewall table
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, "{{ hardening_table }}"]
+      register: hardening_reset_nft
+      changed_when: false
+      failed_when: hardening_reset_nft.rc == 0
+    - name: Remove only successfully rolled back root-owned state
+      ansible.builtin.file:
+        path: "{{ hardening_state }}"
+        state: absent

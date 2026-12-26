@@ -1,0 +1,18 @@
+---
+- name: Inspect root-owned state directory
+  ansible.builtin.stat:
+    path: "{{ hardening_state }}"
+    follow: false
+  register: hardening_state_stat
+- name: Require an existing secure transaction state
+  ansible.builtin.assert:
+    that:
+      - hardening_state_stat.stat.exists
+      - hardening_state_stat.stat.isdir
+      - not hardening_state_stat.stat.islnk
+      - hardening_state_stat.stat.uid == 0
+      - hardening_state_stat.stat.mode == '0700'
+    fail_msg: No valid managed state; run up or inspect recovery manually.
+- name: Load saved transaction inventory
+  ansible.builtin.include_vars:
+    file: "{{ hardening_state }}/snapshot.json"

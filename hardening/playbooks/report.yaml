@@ -1,0 +1,31 @@
+---
+- name: Read-only Raspberry Pi security inventory
+  hosts: hardening
+  gather_facts: false
+  become: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - ansible.builtin.import_tasks: ../tasks/health.yaml
+    - name: Inspect listeners, system services, packages, storage, and AppArmor
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [ss, -lntup]
+        - [systemctl, --failed, --no-pager]
+        - [systemctl, list-unit-files, "--type=service", "--state=enabled", --no-pager]
+        - [aa-status]
+        - [auditctl, -s]
+        - [timedatectl, status]
+        - [dpkg, --audit]
+        - [apt-mark, showhold]
+        - [apt, list, --upgradable]
+        - [lsblk, -o, "NAME,SIZE,MODEL,TRAN,FSTYPE,MOUNTPOINTS"]
+      register: hardening_report
+      changed_when: false
+      failed_when: false
+      check_mode: false
+    - name: Display local security inventory (review before sharing)
+      ansible.builtin.debug:
+        msg: "{{ item.stdout_lines | default([]) + item.stderr_lines | default([]) }}"
+      loop: "{{ hardening_report.results }}"

@@ -1,0 +1,45 @@
+---
+- name: Exercise actual Ansible input validation without modifying the host
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [../vars.yml]
+  vars:
+    hardening_confirm_healthy_storage: true
+    hardening_confirm_key_access: true
+    hardening_ssh_sources:
+      - {interface: eth0, cidr: "192.168.10.2/32"}
+      - {interface: wlan0, cidr: "2001:db8::1/128"}
+  tasks:
+    - name: Accept explicit trustworthy management sources
+      ansible.builtin.include_tasks: ../tasks/validate-inputs.yaml
+    - name: Refuse wildcard management ranges
+      block:
+        - ansible.builtin.include_tasks: ../tasks/validate-inputs.yaml
+          vars:
+            hardening_ssh_sources: [{interface: eth0, cidr: "0.0.0.0/0"}]
+        - ansible.builtin.fail:
+            msg: Validation should have rejected wildcard.
+      rescue:
+        - ansible.builtin.assert:
+            that: "'Validate management sources safely' in ansible_failed_task.name"
+    - name: Refuse OT overlay and arbitrary injection
+      block:
+        - ansible.builtin.include_tasks: ../tasks/validate-inputs.yaml
+          vars:
+            hardening_ssh_sources: [{interface: br-sim, cidr: "172.30.88.0/24"}]
+        - ansible.builtin.fail:
+            msg: Validation should have rejected OT overlay.
+      rescue:
+        - ansible.builtin.assert:
+            that: "'Validate management sources safely' in ansible_failed_task.name"
+    - name: Refuse missing storage confirmation
+      block:
+        - ansible.builtin.include_tasks: ../tasks/validate-inputs.yaml
+          vars:
+            hardening_confirm_healthy_storage: false
+        - ansible.builtin.fail:
+            msg: Validation should have refused unconfirmed storage.
+      rescue:
+        - ansible.builtin.assert:
+            that: "'Require explicit storage and key access' in ansible_failed_task.name"

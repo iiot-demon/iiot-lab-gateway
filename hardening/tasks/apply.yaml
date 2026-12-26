@@ -1,0 +1,144 @@
+---
+- name: Record pending profile before configuring the rollback watchdog
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: pending
+- name: Install root-owned rollback systemd units
+  ansible.builtin.template:
+    src: "{{ hardening_state }}/templates/{{ item.src }}"
+    dest: "{{ hardening_units_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {src: rollback.service.j2, dest: "{{ hardening_rollback_unit }}"}
+    - {src: rollback.timer.j2, dest: "{{ hardening_timer }}"}
+- name: Arm boot-persistent 10-minute rollback timer before mutation
+  ansible.builtin.systemd_service:
+    name: "{{ hardening_timer }}"
+    daemon_reload: true
+    enabled: true
+    state: started
+- name: Verify watchdog active
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ hardening_timer }}"]
+  changed_when: false
+- name: Create project-owned host config directory
+  ansible.builtin.file:
+    path: "{{ hardening_config }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+- name: Inspect standard drop-in directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop: [/etc/systemd/journald.conf.d, /etc/systemd/coredump.conf.d, /etc/sysctl.d, /etc/ssh/sshd_config.d]
+  register: hardening_dropin_dirs
+- name: Create only missing standard drop-in directories
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ hardening_dropin_dirs.results }}"
+  when: not item.stat.exists
+- name: Require existing drop-in paths to be real directories
+  ansible.builtin.assert:
+    that: item.stat.isdir and not item.stat.islnk and item.stat.uid == 0
+  loop: "{{ hardening_dropin_dirs.results }}"
+  when: item.stat.exists
+- name: Render owned SSH, sudo, sysctl, logging, audit and firewall files
+  ansible.builtin.template:
+    src: "{{ hardening_state }}/templates/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+    validate: "{{ item.validate | default(omit) }}"
+  loop:
+    - {src: sshd.conf.j2, dest: "{{ hardening_ssh_file }}", mode: '0644'}
+    - {src: sudoers.j2, dest: "{{ hardening_sudo_file }}", mode: '0440', validate: '/usr/sbin/visudo -cf %s'}
+    - {src: sysctl.conf.j2, dest: "{{ hardening_sysctl_file }}", mode: '0644'}
+    - {src: journald.conf.j2, dest: "{{ hardening_journal_file }}", mode: '0644'}
+    - {src: coredump.conf.j2, dest: "{{ hardening_core_file }}", mode: '0644'}
+    - {src: audit.rules.j2, dest: "{{ hardening_audit_file }}", mode: '0640'}
+    - {src: host.nft.j2, dest: "{{ hardening_nft_file }}", mode: '0600', validate: '/usr/sbin/nft -c -f %s'}
+    - {src: firewall.service.j2, dest: "{{ hardening_units_dir }}/{{ hardening_firewall_unit }}", mode: '0644'}
+- name: Validate SSH before reloading
+  ansible.builtin.include_tasks: ssh-verify.yaml
+- name: Validate complete sudo policy
+  ansible.builtin.command: visudo -c
+  changed_when: false
+- name: Mark runtime sysctl mutation
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: sysctl-started
+- name: Apply only the owned sysctl configuration
+  ansible.builtin.command:
+    argv: [sysctl, -p, "{{ hardening_sysctl_file }}"]
+  changed_when: true
+- name: Mark journal restart
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: journal-started
+- name: Activate bounded persistent journald settings
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted
+- name: Mark audit changes
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: audit-started
+- name: Register only this project's audit watches
+  ansible.builtin.command:
+    argv: [auditctl, -w, "{{ item }}", -p, wa, -k, iiot_pi_hardening]
+  loop: "{{ hardening_audit_paths }}"
+  changed_when: true
+- name: Mark scoped firewall installation
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: firewall-started
+- name: Enable owned host firewall without changing other nftables tables
+  ansible.builtin.systemd_service:
+    name: "{{ hardening_firewall_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+- name: Snapshot stateless live firewall rules
+  ansible.builtin.command:
+    argv: [nft, -s, list, table, inet, "{{ hardening_table }}"]
+  changed_when: false
+  register: hardening_nft_active
+- name: Persist firewall fingerprint
+  ansible.builtin.copy:
+    content: "{{ hardening_nft_active.stdout }}\n"
+    dest: "{{ hardening_state }}/nft.txt"
+    owner: root
+    group: root
+    mode: '0600'
+- name: Mark ssh reload
+  ansible.builtin.include_tasks: mark.yaml
+  vars:
+    hardening_marker: ssh-started
+- name: Reload OpenSSH instead of killing current sessions
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded
+- name: Snapshot owned installed files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop: "{{ hardening_managed_files }}"
+  register: hardening_installed
+- name: Save file identities for later drift verification
+  ansible.builtin.copy:
+    content: "{{ {'files': hardening_installed.results | map(attribute='stat') | list} | to_nice_json }}"
+    dest: "{{ hardening_state }}/files.json"
+    owner: root
+    group: root
+    mode: '0600'
+- name: Verify the applied controls
+  ansible.builtin.include_tasks: verify.yaml

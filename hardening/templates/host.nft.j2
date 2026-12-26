@@ -1,0 +1,29 @@
+# Managed by the secure Pi Ansible layer; never flush other tables.
+table inet {{ hardening_table }}
+flush table inet {{ hardening_table }}
+table inet {{ hardening_table }} {
+  chain input {
+    type filter hook input priority -5; policy drop;
+    iifname "lo" accept
+    ct state invalid counter drop
+    ct state established,related accept
+    ip protocol icmp accept
+    meta l4proto ipv6-icmp accept
+    iifname "wlan0" udp sport 67 udp dport 68 accept
+    iifname "wlan0" udp sport 547 udp dport 546 accept
+{% for source in hardening_saved.ssh_sources %}
+    iifname "{{ source.interface }}" {{ 'ip6' if ':' in source.cidr else 'ip' }} saddr {{ source.cidr }} tcp dport { {{ hardening_saved.ssh_ports | join(', ') }} } counter accept
+{% endfor %}
+    iifname "{{ hardening_saved.vxlan_interface }}" ip saddr {{ hardening_saved.vxlan_peer }} ip daddr {{ hardening_saved.vxlan_local }} udp dport {{ hardening_saved.vxlan_port }} counter accept
+    iifname "br-sim" ip saddr 172.30.88.0/24 ip daddr 172.30.88.1 tcp dport 1883 counter accept
+    limit rate 4/second burst 8 packets log prefix "iiot-host-drop: "
+    counter drop
+  }
+  chain published {
+    type filter hook forward priority -5; policy accept;
+    ct state established,related accept
+    iifname "br-sim" ip saddr 172.30.88.0/24 ct status dnat ct direction original meta l4proto tcp ct original ip daddr 172.30.88.1 ct original proto-dst 1883 counter accept
+    ct status dnat ct direction original limit rate 4/second burst 8 packets log prefix "iiot-dnat-drop: "
+    ct status dnat ct direction original counter drop
+  }
+}

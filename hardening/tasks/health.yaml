@@ -1,0 +1,64 @@
+---
+- name: Check critical mount flags (read only)
+  ansible.builtin.command:
+    argv: [findmnt, -n, -o, OPTIONS, --target, "{{ item }}"]
+  loop: ["/", /usr, /etc, /var, /var/log]
+  register: hardening_mounts
+  changed_when: false
+  check_mode: false
+- name: Require writable filesystems
+  ansible.builtin.assert:
+    that:
+      - "'rw' in item.stdout.split(',')"
+      - "'ro' not in item.stdout.split(',')"
+    fail_msg: Recover the failing boot medium before hardening.
+  loop: "{{ hardening_mounts.results }}"
+- name: Read available space
+  ansible.builtin.command: df -B1 --output=avail /var
+  register: hardening_disk_space
+  changed_when: false
+  check_mode: false
+- name: Require at least 1 GiB available
+  ansible.builtin.assert:
+    that: (hardening_disk_space.stdout_lines[-1] | trim | int) >= 1073741824
+- name: Inspect current kernel messages
+  ansible.builtin.command: dmesg
+  register: hardening_kernel_log
+  changed_when: false
+  check_mode: false
+  no_log: true
+- name: Refuse current storage and power errors
+  ansible.builtin.assert:
+    that: >-
+      not (hardening_kernel_log.stdout is search('(?i)EXT4-fs (error|.*remounting filesystem read-only)|Buffer I/O error|I/O error, dev|blk_update_request: I/O error|critical medium error|under-voltage detected|voltage normalised'))
+    fail_msg: Kernel reports storage/power errors; recover and reboot first.
+- name: Read ext4 error counters (if present)
+  ansible.builtin.shell: |
+    for f in /sys/fs/ext4/*/errors_count; do
+      [ -e "$f" ] || continue
+      cat "$f" || exit 1
+    done
+  register: hardening_ext4
+  changed_when: false
+  check_mode: false
+- name: Require zero reported ext4 errors
+  ansible.builtin.assert:
+    that: item | trim == '0'
+    fail_msg: Filesystem has recorded errors. Recover before hardening.
+  loop: "{{ hardening_ext4.stdout_lines }}"
+- name: Inspect Pi undervoltage when firmware utility is present
+  ansible.builtin.command: vcgencmd get_throttled
+  register: hardening_voltage
+  changed_when: false
+  failed_when: false
+  check_mode: false
+- name: Require no current or historical undervoltage this boot
+  ansible.builtin.assert:
+    that:
+      - hardening_voltage.stdout is match('^throttled=0x[0-9a-fA-F]+$')
+      - ((hardening_voltage.stdout.split('=')[-1] | int(base=16)) % 2) == 0
+      - (((hardening_voltage.stdout.split('=')[-1] | int(base=16)) // 65536) % 2) == 0
+  when: hardening_voltage.rc == 0
+- name: Report scope of storage check
+  ansible.builtin.debug:
+    msg: Storage and power preflight passed. This does not certify physical media capacity or reliability.

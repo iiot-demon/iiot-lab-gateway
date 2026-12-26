@@ -1,0 +1,56 @@
+---
+# CI-only render fixture; never applies the host profile or modifies real host settings.
+- name: Render and validate deployment templates with Ansible
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [../vars.yml]
+  vars:
+    hardening_saved:
+      admin: tester
+      ssh_sources:
+        - {interface: eth0, cidr: "192.168.10.2/32"}
+        - {interface: wlan0, cidr: "2001:db8::1/128"}
+      ssh_ports: [22]
+      vxlan_interface: eth0
+      vxlan_local: 192.168.10.1
+      vxlan_peer: 192.168.10.2
+      vxlan_port: 4789
+      sysctl_wanted:
+        fs.protected_symlinks: 1
+        net.ipv4.conf.eth0.send_redirects: 0
+  tasks:
+    - name: Require CI output directory
+      ansible.builtin.assert:
+        that: hardening_test_dir is defined and hardening_test_dir is match('^/tmp/iiot-hardening-test[0-9A-Za-z._-]*$')
+    - name: Render the same deployment templates into isolated fixture
+      ansible.builtin.template:
+        src: "../templates/{{ item.src }}"
+        dest: "{{ hardening_test_dir }}/{{ item.dest }}"
+        mode: '0644'
+      loop:
+        - {src: host.nft.j2, dest: host.nft}
+        - {src: sshd.conf.j2, dest: sshd.conf}
+        - {src: sudoers.j2, dest: sudoers}
+        - {src: sysctl.conf.j2, dest: sysctl.conf}
+        - {src: journald.conf.j2, dest: journald.conf}
+        - {src: coredump.conf.j2, dest: coredump.conf}
+        - {src: audit.rules.j2, dest: audit.rules}
+        - {src: firewall.service.j2, dest: iiot-pi-host-firewall.service}
+        - {src: rollback.service.j2, dest: iiot-pi-hardening-rollback.service}
+        - {src: rollback.timer.j2, dest: iiot-pi-hardening-rollback.timer}
+    - name: Render fixture contents
+      ansible.builtin.slurp:
+        src: "{{ hardening_test_dir }}/{{ item }}"
+      loop: [host.nft, sysctl.conf, iiot-pi-hardening-rollback.service, iiot-pi-hardening-rollback.timer]
+      register: hardening_rendered
+    - name: Verify policy boundaries, persistence and shared lock
+      ansible.builtin.assert:
+        that:
+          - "'policy drop' in (hardening_rendered.results[0].content | b64decode)"
+          - "'flush ruleset' not in (hardening_rendered.results[0].content | b64decode)"
+          - "'iiot_cloud_guard' not in (hardening_rendered.results[0].content | b64decode)"
+          - "'hook output' not in (hardening_rendered.results[0].content | b64decode)"
+          - "'-net.ipv4.conf.eth0.send_redirects = 0' in (hardening_rendered.results[1].content | b64decode)"
+          - "'/usr/bin/flock /var/lib/iiot-pi-hardening/transaction.lock /usr/bin/ansible-playbook' in (hardening_rendered.results[2].content | b64decode)"
+          - "'OnActiveSec=10min' in (hardening_rendered.results[3].content | b64decode)"

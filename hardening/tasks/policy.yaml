@@ -1,0 +1,95 @@
+---
+- name: Validate explicit inputs
+  ansible.builtin.import_tasks: validate-inputs.yaml
+- name: Inspect allowed interfaces
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item }}"
+    follow: true
+  loop: "{{ ((hardening_ssh_sources | map(attribute='interface') | list) + [hardening_vxlan_interface]) | unique }}"
+  register: hardening_interfaces
+- name: Require intended interfaces to exist
+  ansible.builtin.assert:
+    that: item.stat.exists
+  loop: "{{ hardening_interfaces.results }}"
+- name: Get administrator account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ hardening_admin }}"
+- name: Get named administrator groups
+  ansible.builtin.command:
+    argv: [id, -Gn, "{{ hardening_admin }}"]
+  register: hardening_groups
+  changed_when: false
+  check_mode: false
+- name: Require named sudo administrator
+  ansible.builtin.assert:
+    that:
+      - "'sudo' in hardening_groups.stdout.split()"
+      - ansible_facts.getent_passwd[hardening_admin][1] | int != 0
+- name: Resolve actual administrator directory
+  ansible.builtin.set_fact:
+    hardening_home: "{{ ansible_facts.getent_passwd[hardening_admin][4] }}"
+- name: Inspect admin home and SSH key permissions
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop:
+    - "{{ hardening_home }}"
+    - "{{ hardening_home }}/.ssh"
+    - "{{ hardening_home }}/.ssh/authorized_keys"
+  register: hardening_key_paths
+- name: Require existing safe authorized keys and directories
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - not item.stat.islnk
+      - item.stat.uid | int == ansible_facts.getent_passwd[hardening_admin][1] | int
+      - (item.stat.mode[-2:] is match('^[0145][0145]$'))
+  loop: "{{ hardening_key_paths.results }}"
+- name: Require a parseable authorized_keys file
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -f, "{{ hardening_home }}/.ssh/authorized_keys"]
+  changed_when: false
+  check_mode: false
+- name: Inspect OpenSSH config layout (do not overwrite existing Match policy)
+  ansible.builtin.shell: |
+    set -eu
+    first="$(awk 'NF && $1 !~ /^#/ {print; exit}' /etc/ssh/sshd_config)"
+    [ "$first" = 'Include /etc/ssh/sshd_config.d/*.conf' ] || exit 1
+    for f in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do
+      [ -e "$f" ] || continue
+      [ ! -L "$f" ] || exit 1
+      if grep -Eiq '^[[:space:]]*Match([[:space:]=]|$)' "$f"; then exit 1; fi
+      if [ "$f" != /etc/ssh/sshd_config ] && grep -Eiq '^[[:space:]]*Include([[:space:]=]|$)' "$f"; then exit 1; fi
+    done
+    [ "$(grep -Eic '^[[:space:]]*Include([[:space:]=]|$)' /etc/ssh/sshd_config)" -eq 1 ]
+  changed_when: false
+  check_mode: false
+- name: Read effective SSH settings
+  ansible.builtin.command: sshd -T
+  register: hardening_ssh_before
+  changed_when: false
+  check_mode: false
+- name: Preserve actual SSH ports and standard key lookup
+  ansible.builtin.set_fact:
+    hardening_ssh_ports: "{{ hardening_ssh_before.stdout | regex_findall('(?m)^port ([0-9]+)$') | map('int') | list | unique }}"
+- name: Require valid effective ports and standard key file
+  ansible.builtin.assert:
+    that:
+      - hardening_ssh_ports | length > 0
+      - >-
+        hardening_ssh_before.stdout is search('(?m)^authorizedkeysfile(?: +\S+)* +(?:%h/)?\.ssh/authorized_keys(?: |$)')
+    fail_msg: Custom SSH key lookup or ports require manual review.
+- name: Inspect rootful Docker for insecure scenario containers
+  ansible.builtin.command:
+    argv: [docker, --host, "unix:///var/run/docker.sock", ps, -q, --filter, "label=com.docker.compose.project=iiot-gateway-s1"]
+  environment:
+    DOCKER_CONTEXT: ""
+    DOCKER_HOST: ""
+  register: hardening_insecure_docker
+  changed_when: false
+  check_mode: false
+- name: Require insecure scenario stopped
+  ansible.builtin.assert:
+    that: hardening_insecure_docker.stdout | trim == ''
+    fail_msg: Stop insecure gateway applications without removing their volumes.

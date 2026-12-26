@@ -1,0 +1,10 @@
+[Unit]
+Description=Rollback IIoT Pi hardening unless explicitly confirmed
+
+[Timer]
+OnActiveSec=10min
+AccuracySec=1s
+Unit={{ hardening_rollback_unit }}
+
+[Install]
+WantedBy=timers.target

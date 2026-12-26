@@ -1,0 +1,4 @@
+# Managed by the secure Pi Ansible layer
+{% for key, value in hardening_saved.sysctl_wanted.items() %}
+{{ '-' if (key is match('^net\.ipv[46]\.conf\.(?!all\.|default\.)[^.]+\.')) else '' }}{{ key }} = {{ value }}
+{% endfor %}

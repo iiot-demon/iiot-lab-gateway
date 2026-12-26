@@ -1,0 +1,23 @@
+---
+# Copied to the root-owned recovery directory and run under flock by up.yaml.
+# No user checkout dependencies or Python orchestration layer.
+- name: Apply secure host role inside serialized Ansible transaction
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: /usr/bin/python3
+  vars_files: [vars.yml]
+  tasks:
+    - ansible.builtin.include_tasks: tasks/local.yaml
+    - ansible.builtin.include_tasks: tasks/load-state.yaml
+    - name: Apply host policy and restore on failure
+      block:
+        - ansible.builtin.include_tasks: tasks/apply.yaml
+      rescue:
+        - ansible.builtin.include_tasks: tasks/restore.yaml
+        - ansible.builtin.fail:
+            msg: Host hardening failed; rollback attempted. Inspect the reported recovery state.

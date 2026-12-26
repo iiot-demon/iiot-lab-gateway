@@ -1,0 +1,169 @@
+---
+# Run under the same flock as apply/confirm. Every important restoration is
+# attempted before reporting failure; this never flushes another nft table.
+- name: Inspect runtime mutation markers
+  ansible.builtin.stat:
+    path: "{{ hardening_state }}/{{ item }}"
+  loop: [firewall-started, audit-started, sysctl-started, ssh-started, journal-started]
+  register: hardening_restore_marks
+- name: Collect attempted changes
+  ansible.builtin.set_fact:
+    hardening_started: "{{ hardening_restore_marks.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+- name: Inspect scoped firewall unit
+  ansible.builtin.command:
+    argv: [systemctl, show, -p, LoadState, --value, "{{ hardening_firewall_unit }}"]
+  register: hardening_restore_unit
+  changed_when: false
+  failed_when: false
+- name: Stop and disable owned firewall
+  ansible.builtin.systemd_service:
+    name: "{{ hardening_firewall_unit }}"
+    state: stopped
+    enabled: false
+  register: hardening_restore_firewall
+  ignore_errors: true
+  when: hardening_restore_unit.stdout | trim == 'loaded'
+- name: Check whether owned table is still present
+  ansible.builtin.command:
+    argv: [nft, list, table, inet, "{{ hardening_table }}"]
+  register: hardening_restore_table
+  changed_when: false
+  failed_when: false
+  when: "'firewall-started' in hardening_started"
+- name: Remove only owned firewall table if needed
+  ansible.builtin.command:
+    argv: [nft, delete, table, inet, "{{ hardening_table }}"]
+  register: hardening_restore_nft
+  ignore_errors: true
+  changed_when: true
+  when:
+    - "'firewall-started' in hardening_started"
+    - hardening_restore_table.rc | default(1) == 0
+- name: Inspect active audit rules
+  ansible.builtin.command: auditctl -l
+  register: hardening_restore_audit_old
+  changed_when: false
+  ignore_errors: true
+  when: "'audit-started' in hardening_started"
+- name: Remove only this project's runtime audit watches
+  ansible.builtin.command:
+    argv: [auditctl, -W, "{{ item }}", -p, wa, -k, iiot_pi_hardening]
+  loop: "{{ hardening_audit_paths }}"
+  register: hardening_restore_audit
+  changed_when: true
+  ignore_errors: true
+  when:
+    - "'audit-started' in hardening_started"
+    - not (hardening_restore_audit_old is failed)
+    - >-
+      (hardening_restore_audit_old.stdout_lines | default([]) |
+       select('search', '(^-w ' + (item | regex_escape) + ' | path=' + (item | regex_escape) + ' )') |
+       select('search','(-k |key=)iiot_pi_hardening') | list | length) > 0
+- name: Remove only owned drop-ins and firewall unit, leaving foreign files alone
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ hardening_managed_files | difference([hardening_units_dir + '/' + hardening_timer, hardening_units_dir + '/' + hardening_rollback_unit]) }}"
+  register: hardening_restore_files
+  ignore_errors: true
+- name: Inspect saved sysctl keys for interfaces that still exist
+  ansible.builtin.stat:
+    path: "/proc/sys/{{ item.key | replace('.', '/') }}"
+  loop: "{{ hardening_saved.sysctl_old | dict2items }}"
+  register: hardening_restore_sysctl_files
+  when: "'sysctl-started' in hardening_started"
+- name: Restore original runtime sysctls
+  ansible.builtin.command:
+    argv: [sysctl, -w, "{{ item.item.key }}={{ item.item.value }}"]
+  loop: "{{ hardening_restore_sysctl_files.results | default([]) }}"
+  register: hardening_restore_sysctl
+  changed_when: true
+  ignore_errors: true
+  when:
+    - "'sysctl-started' in hardening_started"
+    - item.stat.exists | default(false)
+- name: Validate restored SSH configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
+  register: hardening_restore_ssh_check
+  ignore_errors: true
+  when: "'ssh-started' in hardening_started"
+- name: Reload original SSH configuration
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded
+  register: hardening_restore_ssh
+  ignore_errors: true
+  when:
+    - "'ssh-started' in hardening_started"
+    - not (hardening_restore_ssh_check is failed)
+- name: Restart journald with previous policies
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted
+  register: hardening_restore_journal
+  ignore_errors: true
+  when: "'journal-started' in hardening_started"
+- name: Inspect rollback timer
+  ansible.builtin.command:
+    argv: [systemctl, show, -p, LoadState, --value, "{{ hardening_timer }}"]
+  register: hardening_restore_timer_status
+  changed_when: false
+  failed_when: false
+- name: Disable owned timer
+  ansible.builtin.systemd_service:
+    name: "{{ hardening_timer }}"
+    enabled: false
+    state: stopped
+  register: hardening_restore_timer
+  ignore_errors: true
+  when: hardening_restore_timer_status.stdout | trim == 'loaded'
+- name: Remove owned systemd watchdog files
+  ansible.builtin.file:
+    path: "{{ hardening_units_dir }}/{{ item }}"
+    state: absent
+  loop: "{{ [hardening_timer, hardening_rollback_unit] }}"
+  register: hardening_restore_watchdog
+  ignore_errors: true
+- name: Reload systemd unit registry
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  register: hardening_restore_reload
+  ignore_errors: true
+- name: Remove project config directory only if empty
+  ansible.builtin.command:
+    argv: [rmdir, "{{ hardening_config }}"]
+  register: hardening_restore_dir
+  changed_when: hardening_restore_dir.rc == 0
+  failed_when: false
+- name: Require restoration succeeded before clearing transaction state
+  ansible.builtin.assert:
+    that:
+      - hardening_restore_firewall is not failed
+      - hardening_restore_nft is not failed
+      - hardening_restore_audit_old is not failed
+      - hardening_restore_audit is not failed
+      - hardening_restore_files is not failed
+      - hardening_restore_sysctl is not failed
+      - hardening_restore_ssh_check is not failed
+      - hardening_restore_ssh is not failed
+      - hardening_restore_journal is not failed
+      - hardening_restore_timer is not failed
+      - hardening_restore_watchdog is not failed
+      - hardening_restore_reload is not failed
+    fail_msg: Rollback incomplete. Use console and retry down before reset.
+- name: Mark successfully rolled back
+  ansible.builtin.copy:
+    content: "rolled_back\n"
+    dest: "{{ hardening_state }}/rolled-back"
+    owner: root
+    group: root
+    mode: '0600'
+- name: Clear pending and confirmed markers
+  ansible.builtin.file:
+    path: "{{ hardening_state }}/{{ item }}"
+    state: absent
+  loop: [pending, confirmed]
+- name: Report rollback
+  ansible.builtin.debug:
+    msg: Prior host settings restored. Installed packages and collected logs retained.

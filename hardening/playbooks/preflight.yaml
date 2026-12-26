@@ -1,0 +1,11 @@
+---
+- name: Preflight the secure Raspberry Pi host
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - ansible.builtin.import_tasks: ../tasks/health.yaml
+    - ansible.builtin.import_tasks: ../tasks/prerequisites.yaml

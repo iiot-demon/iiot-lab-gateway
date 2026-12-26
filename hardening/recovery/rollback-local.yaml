@@ -1,0 +1,34 @@
+---
+- name: Restore Pi hardening from root-owned state under shared lock
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: /usr/bin/python3
+    hardening_automatic: false
+  vars_files: [vars.yml]
+  tasks:
+    - ansible.builtin.include_tasks: tasks/local.yaml
+    - ansible.builtin.include_tasks: tasks/load-state.yaml
+    - name: Inspect transaction markers
+      ansible.builtin.stat:
+        path: "{{ hardening_state }}/{{ item }}"
+      loop: [pending, confirmed, rolled-back]
+      register: hardening_rollback_markers
+    - name: Ignore stale automatic rollback after confirmation or completed restoration
+      ansible.builtin.meta: end_play
+      when: (hardening_automatic | bool and not hardening_rollback_markers.results[0].stat.exists) or hardening_rollback_markers.results[2].stat.exists
+    - name: Restore prior settings if activation began
+      ansible.builtin.include_tasks: tasks/restore.yaml
+      when: hardening_rollback_markers.results[0].stat.exists or hardening_rollback_markers.results[1].stat.exists
+    - name: Mark only-staged transaction as rolled back without touching host
+      ansible.builtin.copy:
+        content: "rolled_back\n"
+        dest: "{{ hardening_state }}/rolled-back"
+        mode: '0600'
+        owner: root
+        group: root
+      when: not hardening_rollback_markers.results[0].stat.exists and not hardening_rollback_markers.results[1].stat.exists

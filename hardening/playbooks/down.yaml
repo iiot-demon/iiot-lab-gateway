@@ -1,0 +1,31 @@
+---
+- name: Restore only the managed Raspberry Pi host settings
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - name: Require actual rollback execution
+      ansible.builtin.assert:
+        that: not ansible_check_mode
+    - name: Inspect state
+      ansible.builtin.stat:
+        path: "{{ hardening_state }}"
+      register: hardening_down_state
+    - name: Nothing to do when never installed
+      ansible.builtin.meta: end_play
+      when: not hardening_down_state.stat.exists
+    - ansible.builtin.import_tasks: ../tasks/load-state.yaml
+    - name: Run root-owned rollback playbook under shared lock
+      ansible.builtin.command:
+        argv: [/usr/bin/flock, "{{ hardening_state }}/transaction.lock", /usr/bin/ansible-playbook,
+               -i, "localhost,", -c, local, "{{ hardening_state }}/rollback-local.yaml"]
+        chdir: "{{ hardening_state }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ hardening_state }}/ansible.cfg"
+      register: hardening_down_result
+      changed_when: true
+    - ansible.builtin.debug:
+        msg: "{{ hardening_down_result.stdout_lines[-12:] }}"

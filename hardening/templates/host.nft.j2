@@ -16,6 +16,7 @@ table inet {{ hardening_table }} {
 {% endfor %}
     iifname "{{ hardening_saved.vxlan_interface }}" ip saddr {{ hardening_saved.vxlan_peer }} ip daddr {{ hardening_saved.vxlan_local }} udp dport {{ hardening_saved.vxlan_port }} counter accept
     iifname "br-sim" ip saddr 172.30.88.0/24 ip daddr 172.30.88.1 tcp dport 1883 counter accept
+    iifname "iiot-iot30" ip saddr { 172.30.30.50, 172.30.30.51, 172.30.30.52 } ip daddr 172.30.88.1 tcp dport 1883 counter accept
     limit rate 4/second burst 8 packets log prefix "iiot-host-drop: "
     counter drop
   }
@@ -23,6 +24,7 @@ table inet {{ hardening_table }} {
     type filter hook forward priority -5; policy accept;
     ct state established,related accept
     iifname "br-sim" ip saddr 172.30.88.0/24 ct status dnat ct direction original meta l4proto tcp ct original ip daddr 172.30.88.1 ct original proto-dst 1883 counter accept
+    iifname "iiot-iot30" ip saddr { 172.30.30.50, 172.30.30.51, 172.30.30.52 } ct status dnat ct direction original meta l4proto tcp ct original ip daddr 172.30.88.1 ct original proto-dst 1883 counter accept
     ct status dnat ct direction original limit rate 4/second burst 8 packets log prefix "iiot-dnat-drop: "
     ct status dnat ct direction original counter drop
   }

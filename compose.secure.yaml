@@ -2,6 +2,10 @@
 name: iiot-gateway-s2
 services:
   broker:
+    cap_drop: [NET_RAW]
+    networks:
+      default:
+        ipv4_address: 172.30.40.10
     image: eclipse-mosquitto:2.0
     restart: unless-stopped
     volumes:
@@ -85,6 +89,10 @@ services:
       retries: 5
       start_period: 5s
   modbus-collector:
+    cap_drop: [NET_RAW]
+    networks:
+      default:
+        ipv4_address: 172.30.40.11
     image: iiot-gateway-pki:local
     command:
     - python
@@ -153,6 +161,10 @@ services:
         condition: service_healthy
     build: ./services
   cloud-forwarder:
+    cap_drop: [NET_RAW]
+    networks:
+      default:
+        ipv4_address: 172.30.40.12
     image: iiot-gateway-pki:local
     command:
     - python
@@ -225,6 +237,5 @@ volumes:
 
 networks:
   default:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.name: br-iiot-s2
+    name: iiot-s2-dmz
+    external: true

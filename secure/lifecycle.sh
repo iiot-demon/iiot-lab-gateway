@@ -12,6 +12,7 @@ compose=(docker compose --project-directory "$root" -f "$root/compose.secure.yam
 preflight() {
   : "${IIOT_PKI_DIR:?Set the absolute private gateway certificate bundle path}"
   python3 "$root/secure/check-pki.py" gateway-broker gateway-health gateway-collector gateway-modbus gateway-forwarder-source gateway-forwarder-target
+  systemctl is-active --quiet iiot-s2.service iiot-s2-links.service
   for ip in 172.30.88.1/24 172.30.99.1/24; do
     ip -4 -o addr show | grep -Fq " $ip " || { echo "Missing overlay address: $ip" >&2; return 1; }
   done

@@ -178,6 +178,6 @@ to the Wazuh manager, rather than accumulating arbitrary logs on flash.
 
 This is a defense-in-depth host baseline, not a CIS/IEC 62443 certification.
 Live Pi acceptance is mandatory; CI tests policy generation, parser rejection,
-rollback logic, actual nftables configuration in an isolated network namespace,
+rollback logic, actual nftables configuration and allowed/denied TCP and DNAT flows in isolated network namespaces,
 SSH syntax/effective values and the Ansible wrapper. It never mutates a
 runner's host security settings.

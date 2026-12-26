@@ -23,7 +23,7 @@ jobs:
       - run: python -m unittest discover -s hardening/tests -v
       - run: ansible-playbook -i hardening/host.ini --syntax-check hardening/playbooks/manage.yaml
       - name: Install validators
-        run: sudo apt-get update && sudo apt-get install -y nftables openssh-server sudo
+        run: sudo apt-get update && sudo apt-get install -y nftables openssh-server sudo iproute2
       - name: Render test-only policies
         run: |
           python - <<'PY'
@@ -50,6 +50,8 @@ jobs:
             nft delete table inet iiot_pi_host
             nft list table inet foreign_test
           '
+      - name: Test allowed and blocked TCP/DNAT flows in private namespaces
+        run: sudo unshare --mount --net --propagation private env IIOT_TEST_NETNS=yes bash hardening/tests/test_nft_live.sh /tmp/iiot-test.nft
       - name: Verify actual OpenSSH and sudo configuration
         run: |
           sudo mkdir -p /run/sshd

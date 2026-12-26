@@ -1,0 +1,17 @@
+---
+- name: Verify passive gateway IDS
+  hosts: suricata
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  tasks:
+    - name: Require Pi-local execution
+      ansible.builtin.assert:
+        that:
+          - groups.get('suricata', []) == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - suricata_config_dir == '/etc/iiot-suricata'
+          - suricata_log_dir == '/var/log/iiot-suricata'
+    - ansible.builtin.import_tasks: ../tasks/verify.yaml

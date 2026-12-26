@@ -1,0 +1,158 @@
+---
+- name: Start passive gateway Suricata IDS
+  hosts: suricata
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  pre_tasks:
+    - name: Require local execution and dedicated configuration paths
+      ansible.builtin.assert:
+        that:
+          - groups.get('suricata', []) == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - suricata_config_dir == '/etc/iiot-suricata'
+          - suricata_log_dir == '/var/log/iiot-suricata'
+        fail_msg: "Run locally on the Pi with its dedicated IDS paths."
+    - name: Inspect stock Suricata service
+      ansible.builtin.command:
+        argv: [systemctl, "{{ item }}", suricata.service]
+      loop: [is-active, is-enabled]
+      register: stock_service
+      changed_when: false
+      failed_when: false
+    - name: Avoid taking over an existing stock Suricata deployment
+      ansible.builtin.assert:
+        that:
+          - stock_service.results[0].stdout | trim not in ['active', 'activating', 'reloading']
+          - stock_service.results[1].stdout | trim not in ['enabled', 'enabled-runtime']
+        fail_msg: "An existing stock Suricata service is active or enabled. Review it before starting this independent IDS."
+
+  tasks:
+    - name: Create temporary stage directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: iiot-suricata-
+      register: ids_stage
+      changed_when: false
+
+    - name: Prepare and validate IDS configuration
+      block:
+        - name: Render gateway settings
+          ansible.builtin.template:
+            src: ../templates/settings.json.j2
+            dest: "{{ ids_stage.path }}/settings.json"
+            mode: '0600'
+          changed_when: false
+
+        - name: Check both existing owned OVS bridges before installing packages
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/mirrors.py", preflight, "{{ ids_stage.path }}/settings.json"]
+          changed_when: false
+
+        - name: Install distribution Suricata and required tooling without auto-start
+          ansible.builtin.apt:
+            name: [suricata, python3-yaml, logrotate]
+            state: present
+            policy_rc_d: 101
+        - name: Keep the stock service disabled (preflight confirmed it was not in use)
+          ansible.builtin.systemd_service:
+            name: suricata.service
+            state: stopped
+            enabled: false
+
+        - name: Create dedicated agent directories
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0750'
+          loop:
+            - "{{ suricata_config_dir }}"
+            - "{{ suricata_config_dir }}/rules"
+            - "{{ suricata_log_dir }}"
+
+        - name: Render version-compatible IDS YAML from installed defaults
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/render_config.py", /etc/suricata/suricata.yaml, "{{ ids_stage.path }}/settings.json", "{{ suricata_config_dir }}", "{{ suricata_log_dir }}"]
+          register: ids_yaml
+          changed_when: false
+
+        - name: Stage candidate YAML
+          ansible.builtin.copy:
+            dest: "{{ ids_stage.path }}/suricata.yaml"
+            content: "{{ ids_yaml.stdout }}\n"
+            mode: '0600'
+          changed_when: false
+        - name: Validate candidate YAML and signatures before replacing the config
+          ansible.builtin.command:
+            argv: [/usr/bin/suricata, -T, -c, "{{ ids_stage.path }}/suricata.yaml", -S, "{{ playbook_dir }}/../files/iiot.rules", -l, "{{ suricata_log_dir }}"]
+          changed_when: false
+
+        - name: Install settings and YAML
+          ansible.builtin.copy:
+            src: "{{ ids_stage.path }}/{{ item }}"
+            dest: "{{ suricata_config_dir }}/{{ item }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: '0640'
+          loop: [settings.json, suricata.yaml]
+          register: ids_configs
+        - name: Install mirror helper and local rules
+          ansible.builtin.copy:
+            src: "../files/{{ item.src }}"
+            dest: "{{ suricata_config_dir }}/{{ item.dest }}"
+            owner: root
+            group: root
+            mode: '0640'
+          loop:
+            - {src: mirrors.py, dest: mirrors.py}
+            - {src: iiot.rules, dest: rules/iiot.rules}
+          register: ids_files
+
+        - name: Install dedicated service with boot-time mirror reconciliation
+          ansible.builtin.template:
+            src: ../templates/iiot-suricata.service.j2
+            dest: /etc/systemd/system/iiot-suricata.service
+            owner: root
+            group: root
+            mode: '0644'
+          register: ids_unit
+
+        - name: Install bounded local log rotation
+          ansible.builtin.template:
+            src: ../templates/logrotate.j2
+            dest: /etc/logrotate.d/iiot-suricata
+            owner: root
+            group: root
+            mode: '0644'
+
+        - name: Verify installed configuration
+          ansible.builtin.command:
+            argv: [/usr/bin/suricata, -T, -c, "{{ suricata_config_dir }}/suricata.yaml"]
+          changed_when: false
+
+        - name: Ensure passive mirror output ports exist
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, "{{ suricata_config_dir }}/mirrors.py", up, "{{ suricata_config_dir }}/settings.json"]
+          register: ids_mirror
+          changed_when: (ids_mirror.stdout | from_json).changed
+
+        - name: Enable the isolated IDS service and reload only on configuration change
+          ansible.builtin.systemd_service:
+            name: iiot-suricata.service
+            daemon_reload: "{{ ids_unit.changed }}"
+            enabled: true
+            state: "{{ 'restarted' if (ids_configs.changed or ids_files.changed or ids_unit.changed or ids_mirror.changed) else 'started' }}"
+
+        - name: Verify service and mirror counters
+          ansible.builtin.import_tasks: ../tasks/verify.yaml
+      always:
+        - name: Remove temporary stage directory
+          ansible.builtin.file:
+            path: "{{ ids_stage.path }}"
+            state: absent
+          changed_when: false

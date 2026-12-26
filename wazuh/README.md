@@ -65,14 +65,13 @@ the corresponding logging configuration and Wazuh version compatibility.
 | wazuh_fim_extra_paths | [] | Additional specific host config files/directories |
 | wazuh_iiot_events_log | empty | Explicit JSONL security events; otherwise derived from checkout |
 | wazuh_collect_suricata | false | Add Suricata EVE JSON collection and service check |
-| wazuh_suricata_eve_path | /var/log/suricata/eve.json | Host-local EVE path |
+| wazuh_suricata_eve_path | /var/log/iiot-suricata/eve.json | Host-local EVE path |
 | wazuh_collect_nftables | false | Filter kernel journal for the IIoT denial prefix |
 | wazuh_nftables_log_prefix | IIOT_DENY | Future firewall must emit the matching prefix with rate limiting |
 | wazuh_collect_docker_events | false | Add Docker listener module; needs compatible Python Docker SDK and reviewed API access |
 | wazuh_secure_mqtt_conf | empty | Optional host file for static secure MQTT SCA checks |
 
-Current guard rules do not yet emit the proposed denial prefix. Suricata EVE and
-Docker listener need independent setup/verification; on rootless Docker, do not
+Current guard rules do not yet emit the proposed denial prefix. Suricata EVE is produced by the [Pi-local IDS](../suricata/README.md). Enable staging with `-e wazuh_collect_suricata=true`; activate *only* EVE collection on an already enrolled agent using `ansible-playbook playbooks/suricata-up.yaml -K`. Docker listener needs independent setup/verification; on rootless Docker, do not
 assume the default host socket covers the user's daemon. Do not grant the Wazuh
 agent additional Docker socket access just to make monitoring work. Prefer a
 reviewed event export if needed. Scan container image packages in CI separately.

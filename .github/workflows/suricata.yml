@@ -1,0 +1,69 @@
+name: Validate passive gateway IDS
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'ansible-core>=2.17,<2.21' PyYAML scapy
+      - name: Offline helper tests and syntax checks
+        run: |
+          python -m unittest discover -s suricata/tests -p 'test_*.py' -v
+          for p in up down verify; do
+            ansible-playbook -i suricata/host.ini suricata/playbooks/$p.yaml --syntax-check
+          done
+          cd wazuh
+          ansible-playbook playbooks/suricata-up.yaml --syntax-check
+      - name: Create isolated test bridges
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openvswitch-switch
+          sudo systemctl start openvswitch-switch
+          sudo ovs-vsctl add-br br-sim -- set Bridge br-sim external_ids:iiot-owner=iiot-lab-gateway
+          sudo ovs-vsctl add-br br-cloud -- set Bridge br-cloud external_ids:iiot-owner=iiot-lab-gateway
+          sudo ip netns add iiot-ids-test
+          sudo ip link add iiot-ci-host type veth peer name iiot-ci-peer
+          sudo ip link set iiot-ci-peer netns iiot-ids-test
+          sudo ovs-vsctl add-port br-sim iiot-ci-host
+          sudo ip link set iiot-ci-host up
+          sudo ip link set br-sim up
+          sudo ip addr add 192.0.2.1/24 dev br-sim
+          sudo ip netns exec iiot-ids-test ip link set iiot-ci-peer up
+          sudo ip netns exec iiot-ids-test ip addr add 192.0.2.2/24 dev iiot-ci-peer
+      - name: Deploy local layer and show mirror receives traffic
+        run: |
+          ansible-playbook -i suricata/host.ini suricata/playbooks/up.yaml
+          sudo ip netns exec iiot-ids-test ping -c 2 -W 2 192.0.2.1
+          sudo python3 /etc/iiot-suricata/mirrors.py verify /etc/iiot-suricata/settings.json > /tmp/ids-counters.json
+          python -c "import json; d=json.load(open('/tmp/ids-counters.json')); assert any(x['bridge']=='br-sim' and x['rx_packets'] > 0 for x in d['capture']), d"
+          ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml
+          sudo python3 /etc/iiot-suricata/mirrors.py up /etc/iiot-suricata/settings.json | python -c "import json,sys; assert not json.load(sys.stdin)['changed']"
+      - name: Verify actual Suricata signatures using offline PCAP only
+        run: |
+          python suricata/tests/offline_pcap.py generate /tmp/iiot-ids.pcap
+          sudo mkdir -p /tmp/iiot-ids-offline
+          sudo suricata -c /etc/iiot-suricata/suricata.yaml -r /tmp/iiot-ids.pcap -l /tmp/iiot-ids-offline
+          sudo chmod a+r /tmp/iiot-ids-offline/eve.json
+          python suricata/tests/offline_pcap.py verify /tmp/iiot-ids-offline/eve.json
+      - name: Teardown only owned mirror ports
+        if: always()
+        run: |
+          sudo journalctl -u iiot-suricata.service -n 40 --no-pager || true
+          ansible-playbook -i suricata/host.ini suricata/playbooks/down.yaml
+          sudo ovs-vsctl br-exists br-sim
+          sudo ovs-vsctl port-to-br iiot-ci-host
+          ! sudo ovs-vsctl port-to-br iiot-ids-ot
+          ! sudo ovs-vsctl port-to-br iiot-ids-cloud
+          sudo ovs-vsctl --if-exists del-br br-sim
+          sudo ovs-vsctl --if-exists del-br br-cloud
+          sudo ip netns del iiot-ids-test || true

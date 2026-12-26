@@ -45,6 +45,7 @@
           wazuh_checkout_root + '/config/devices.yaml',
           wazuh_checkout_root + '/mosquitto'] +
          ([wazuh_secure_mqtt_conf] if wazuh_secure_mqtt_conf else []) +
+         (['/etc/iiot-suricata'] if wazuh_collect_suricata | bool else []) +
          wazuh_fim_extra_paths) | unique | list
       }}
     wazuh_effective_iiot_log: >-

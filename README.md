@@ -118,3 +118,17 @@ ansible-playbook playbooks/verify.yaml -K
 See [Wazuh preparation](wazuh/README.md) and [future Cloud enrollment](docs/wazuh.md).
 The playbooks stage local agent monitoring configuration, SCA and audit rules only;
 they do not install or enroll agents or change the insecure startup.
+
+## Optional passive Suricata IDS
+
+Start the [Pi-local Suricata layer](suricata/README.md) after the OVS overlays:
+
+```bash
+cd ~/iiot-lab-gateway
+ansible-playbook -i suricata/host.ini suricata/playbooks/up.yaml -K
+ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml -K
+```
+
+This is independent of the insecure launcher and Wazuh Cloud. It mirrors only
+traffic visible on the Pi and writes alert-only EVE JSON for the Wazuh agent.
+Stop the IDS before tearing down the OVS overlays.

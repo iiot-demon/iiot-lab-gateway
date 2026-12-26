@@ -7,7 +7,7 @@ wazuh_fim_extra_paths: []
 wazuh_iiot_events_log: ""
 # Enable when the appropriate sensor/log pipeline has actually been configured.
 wazuh_collect_suricata: false
-wazuh_suricata_eve_path: /var/log/suricata/eve.json
+wazuh_suricata_eve_path: /var/log/iiot-suricata/eve.json
 wazuh_collect_nftables: false
 # The future firewall playbooks must emit this prefix, with rate limiting.
 wazuh_nftables_log_prefix: IIOT_DENY

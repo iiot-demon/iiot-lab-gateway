@@ -1,0 +1,19 @@
+[Unit]
+Description=IIoT passive IDS on gateway OVS mirrors
+Requires=openvswitch-switch.service
+After=openvswitch-switch.service iiot-gateway-overlay-address.service iiot-gateway-cloud-address.service
+
+[Service]
+Type=simple
+UMask=0027
+ExecStartPre=/usr/bin/python3 {{ suricata_config_dir }}/mirrors.py up {{ suricata_config_dir }}/settings.json
+ExecStart=/usr/bin/suricata -c {{ suricata_config_dir }}/suricata.yaml --af-packet -l {{ suricata_log_dir }}
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

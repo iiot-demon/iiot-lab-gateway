@@ -1,0 +1,5 @@
+# Detection only. These are baseline policy observations, never packet drops.
+alert tcp !$IIOT_MODBUS_CLIENTS any -> $IIOT_MODBUS_SERVERS [502,5020] (msg:"IIOT POLICY unexpected Modbus client connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200001; rev:1;)
+alert modbus !$IIOT_WRITE_CONTROLLER any -> $IIOT_MODBUS_SERVERS [502,5020] (msg:"IIOT POLICY Modbus write by non-controller"; flow:established,to_server; modbus:access write; threshold:type limit, track by_src, count 10, seconds 60; sid:4200002; rev:1;)
+alert tcp !$IIOT_CLOUD_FORWARDER any -> $IIOT_CLOUD_BROKER 1884 (msg:"IIOT POLICY unexpected cloud MQTT connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200003; rev:1;)
+alert tcp !$IIOT_OT_PUBLISHERS any -> $IIOT_OT_BROKER 1883 (msg:"IIOT POLICY unexpected OT MQTT connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200004; rev:1;)

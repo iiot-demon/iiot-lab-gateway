@@ -11,6 +11,18 @@
         that: confirm_network_down | default(false) | bool
         fail_msg: "Pass -e confirm_network_down=true after stopping gateway services."
 
+    - name: Check independent Suricata service before removing mirror bridges
+      ansible.builtin.command:
+        argv: [systemctl, is-active, iiot-suricata.service]
+      register: ids_running
+      changed_when: false
+      failed_when: false
+
+    - name: Require stopped IDS before removing overlays
+      ansible.builtin.assert:
+        that: ids_running.stdout | trim not in ['active', 'activating', 'reloading']
+        fail_msg: "Stop Suricata using suricata/playbooks/down.yaml before removing OVS overlays."
+
     - name: Check running gateway containers
       ansible.builtin.command:
         argv: [docker, ps, -q, --filter, label=com.docker.compose.project=iiot-gateway-s1]

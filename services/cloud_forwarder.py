@@ -8,6 +8,7 @@ import logging
 import os
 
 import paho.mqtt.client as mqtt
+from transport_tls import mqtt_tls
 
 LOG = logging.getLogger("cloud-forwarder")
 
@@ -24,6 +25,8 @@ def main():
 
     source = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="iiot-gateway-cloud-source")
     target = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="iiot-gateway-cloud-forwarder")
+    mqtt_tls(source)
+    mqtt_tls(target, "CLOUD_MQTT_TLS_DIR")
     connected = {"cloud": False}
 
     def cloud_connected(client, userdata, flags, reason_code, properties):

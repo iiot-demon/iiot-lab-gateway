@@ -11,7 +11,8 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 import yaml
-from pymodbus.client import ModbusTcpClient
+from modbus_tls import modbus_client
+from transport_tls import mqtt_tls
 from pymodbus.exceptions import ModbusException
 
 LOG = logging.getLogger("collector")
@@ -109,13 +110,14 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     poll, timeout, devices = load_config(args.config)
-    connections = {name: ModbusTcpClient(spec["host"], port=spec["port"], timeout=timeout, retries=0)
+    connections = {name: modbus_client(spec["host"], port=spec["port"], timeout=timeout, retries=0)
                    for name, spec in devices.items()}
     publisher = None
     try:
         if args.probe:
             return int(bool(collect(devices, connections)["errors"]))
         publisher = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="iiot-modbus-collector")
+        mqtt_tls(publisher)
         publisher.connect(os.getenv("MQTT_HOST", "broker"), int(os.getenv("MQTT_PORT", "1883")), keepalive=60)
         publisher.loop_start()
         LOG.info("Polling %d configured devices every %.2fs (best effort)", len(devices), poll)

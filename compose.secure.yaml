@@ -1,0 +1,224 @@
+# Scenario 2 PKI transport; use secure lifecycle only.
+name: iiot-gateway-s2
+services:
+  broker:
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    volumes:
+    - mqtt-data:/mosquitto/data
+    - ./mosquitto/secure.conf:/mosquitto/config/mosquitto.conf:ro
+    - ./mosquitto/secure.acl:/mosquitto/config/secure.acl:ro
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-broker/ca.pem
+      target: /run/iiot-pki/broker/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-broker/peer-ca.pem
+      target: /run/iiot-pki/broker/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-broker/cert.pem
+      target: /run/iiot-pki/broker/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-broker/key.pem
+      target: /run/iiot-pki/broker/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-health/ca.pem
+      target: /run/iiot-pki/health/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-health/peer-ca.pem
+      target: /run/iiot-pki/health/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-health/cert.pem
+      target: /run/iiot-pki/health/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-health/key.pem
+      target: /run/iiot-pki/health/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    ports:
+    - 172.30.88.1:1883:1883/tcp
+    healthcheck:
+      test:
+      - CMD
+      - mosquitto_pub
+      - -h
+      - 127.0.0.1
+      - -p
+      - '1883'
+      - -V
+      - mqttv5
+      - --cafile
+      - /run/iiot-pki/health/ca.pem
+      - --cert
+      - /run/iiot-pki/health/cert.pem
+      - --key
+      - /run/iiot-pki/health/key.pem
+      - -q
+      - '1'
+      - -t
+      - iiot/health
+      - -m
+      - ok
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+  modbus-collector:
+    image: iiot-gateway-pki:local
+    command:
+    - python
+    - -u
+    - modbus_collector.py
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: '1883'
+      OT_DEVICE_CONFIG: /app/config/devices.yaml
+      MQTT_TLS_DIR: /run/iiot-pki/mqtt
+      IIOT_TLS_REQUIRED: '1'
+      MODBUS_TLS_DIR: /run/iiot-pki/modbus
+    volumes:
+    - ./config/devices.yaml:/app/config/devices.yaml:ro
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-collector/ca.pem
+      target: /run/iiot-pki/mqtt/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-collector/peer-ca.pem
+      target: /run/iiot-pki/mqtt/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-collector/cert.pem
+      target: /run/iiot-pki/mqtt/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-collector/key.pem
+      target: /run/iiot-pki/mqtt/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-modbus/ca.pem
+      target: /run/iiot-pki/modbus/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-modbus/peer-ca.pem
+      target: /run/iiot-pki/modbus/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-modbus/cert.pem
+      target: /run/iiot-pki/modbus/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-modbus/key.pem
+      target: /run/iiot-pki/modbus/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    depends_on:
+      broker:
+        condition: service_healthy
+    build: ./services
+  cloud-forwarder:
+    image: iiot-gateway-pki:local
+    command:
+    - python
+    - -u
+    - cloud_forwarder.py
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: '1883'
+      CLOUD_MQTT_HOST: 172.30.99.2
+      CLOUD_MQTT_PORT: '1884'
+      MQTT_TLS_DIR: /run/iiot-pki/mqtt
+      IIOT_TLS_REQUIRED: '1'
+      CLOUD_MQTT_TLS_DIR: /run/iiot-pki/cloud
+    depends_on:
+      broker:
+        condition: service_healthy
+    build: ./services
+    volumes:
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-source/ca.pem
+      target: /run/iiot-pki/mqtt/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-source/peer-ca.pem
+      target: /run/iiot-pki/mqtt/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-source/cert.pem
+      target: /run/iiot-pki/mqtt/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-source/key.pem
+      target: /run/iiot-pki/mqtt/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-target/ca.pem
+      target: /run/iiot-pki/cloud/ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-target/peer-ca.pem
+      target: /run/iiot-pki/cloud/peer-ca.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-target/cert.pem
+      target: /run/iiot-pki/cloud/cert.pem
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${IIOT_PKI_DIR:?set IIOT_PKI_DIR}/gateway-forwarder-target/key.pem
+      target: /run/iiot-pki/cloud/key.pem
+      read_only: true
+      bind:
+        create_host_path: false
+volumes:
+  mqtt-data: null

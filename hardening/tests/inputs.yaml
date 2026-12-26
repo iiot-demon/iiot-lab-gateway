@@ -3,8 +3,12 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  vars_files: [../vars.yml]
   vars:
+    hardening_admin: tester
+    hardening_vxlan_interface: eth0
+    hardening_vxlan_local: 192.168.10.1
+    hardening_vxlan_peer: 192.168.10.2
+    hardening_vxlan_port: 4789
     hardening_confirm_healthy_storage: true
     hardening_confirm_key_access: true
     hardening_ssh_sources:

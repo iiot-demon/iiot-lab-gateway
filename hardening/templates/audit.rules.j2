@@ -1,0 +1,3 @@
+{% for path in hardening_audit_paths %}
+-w {{ path }} -p wa -k iiot_pi_hardening
+{% endfor %}

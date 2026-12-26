@@ -20,43 +20,47 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'ansible-core>=2.17,<2.21'
-      - run: python -m unittest discover -s hardening/tests -v
-      - run: ansible-playbook -i hardening/host.ini --syntax-check hardening/playbooks/manage.yaml
+      - name: Check every public and recovery playbook
+        run: |
+          for f in hardening/playbooks/*.yaml; do
+            ansible-playbook -i hardening/host.ini --syntax-check "$f"
+          done
+          # Reproduce the root-owned recovery layout without installing anything.
+          mkdir -p /tmp/iiot-hardening-test-recovery
+          cp hardening/vars.yml hardening/ansible.cfg /tmp/iiot-hardening-test-recovery/
+          cp -r hardening/tasks hardening/templates /tmp/iiot-hardening-test-recovery/
+          cp hardening/recovery/*.yaml /tmp/iiot-hardening-test-recovery/
+          for f in /tmp/iiot-hardening-test-recovery/*.yaml; do
+            ansible-playbook -i localhost, --syntax-check "$f"
+          done
+      - name: Test native Ansible validation guards
+        run: ansible-playbook -i localhost, hardening/tests/inputs.yaml
+      - name: Render actual Ansible templates
+        run: |
+          mkdir -p /tmp/iiot-hardening-test
+          ansible-playbook -i localhost, hardening/tests/render.yaml -e hardening_test_dir=/tmp/iiot-hardening-test
       - name: Install validators
         run: sudo apt-get update && sudo apt-get install -y nftables openssh-server sudo iproute2
-      - name: Render test-only policies
-        run: |
-          python - <<'PY'
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "hardening")
-          import harden as h
-          p = dict(admin="test", ssh_allow=[("eth0", "192.168.10.2/32"), ("wlan0", "2001:db8::1/128")],
-                   ssh_ports=[22], vxlan_peer="192.168.10.2", vxlan_local="192.168.10.1",
-                   vxlan_iface="eth0", vxlan_port=4789)
-          Path("/tmp/iiot-test.nft").write_text(h.render_nft(p))
-          Path("/tmp/iiot-test-sshd.conf").write_text(h.ssh_text() + "HostKey /etc/ssh/ssh_host_ed25519_key\n")
-          Path("/tmp/iiot-test-sudoers").write_text(h.file_specs(p, {})[str(h.SUDO)][0])
-          PY
       - name: Validate actual nftables in private namespace
         run: |
           sudo unshare --net bash -euc '
             nft add table inet foreign_test
-            nft -c -f /tmp/iiot-test.nft
-            nft -f /tmp/iiot-test.nft
-            nft -f /tmp/iiot-test.nft
+            nft -c -f /tmp/iiot-hardening-test/host.nft
+            nft -f /tmp/iiot-hardening-test/host.nft
+            nft -f /tmp/iiot-hardening-test/host.nft
             nft list table inet iiot_pi_host
             nft list table inet foreign_test
             nft delete table inet iiot_pi_host
             nft list table inet foreign_test
           '
       - name: Test allowed and blocked TCP/DNAT flows in private namespaces
-        run: sudo unshare --mount --net --propagation private env IIOT_TEST_NETNS=yes bash hardening/tests/test_nft_live.sh /tmp/iiot-test.nft
+        run: sudo unshare --mount --net --propagation private env IIOT_TEST_NETNS=yes bash hardening/tests/test_nft_live.sh /tmp/iiot-hardening-test/host.nft
       - name: Verify actual OpenSSH and sudo configuration
         run: |
           sudo mkdir -p /run/sshd
-          sudo sshd -t -f /tmp/iiot-test-sshd.conf
-          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'passwordauthentication no'
-          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'permitrootlogin no'
-          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'kbdinteractiveauthentication no'
-          sudo visudo -cf /tmp/iiot-test-sudoers
+          echo 'HostKey /etc/ssh/ssh_host_ed25519_key' >> /tmp/iiot-hardening-test/sshd.conf
+          sudo sshd -t -f /tmp/iiot-hardening-test/sshd.conf
+          sudo sshd -T -f /tmp/iiot-hardening-test/sshd.conf | grep -Fx 'passwordauthentication no'
+          sudo sshd -T -f /tmp/iiot-hardening-test/sshd.conf | grep -Fx 'permitrootlogin no'
+          sudo sshd -T -f /tmp/iiot-hardening-test/sshd.conf | grep -Fx 'kbdinteractiveauthentication no'
+          sudo visudo -cf /tmp/iiot-hardening-test/sudoers

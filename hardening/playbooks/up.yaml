@@ -1,0 +1,103 @@
+---
+- name: Establish transactional Pi-local host hardening
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - name: Require actual execution (use preflight for inspection)
+      ansible.builtin.assert:
+        that: not ansible_check_mode
+    - ansible.builtin.import_tasks: ../tasks/health.yaml
+    - name: Inspect transaction directory
+      ansible.builtin.stat:
+        path: "{{ hardening_state }}"
+        follow: false
+      register: hardening_existing_state
+    - name: Verify already installed profile on rerun
+      when: hardening_existing_state.stat.exists
+      block:
+        - ansible.builtin.include_tasks: ../tasks/load-state.yaml
+        - ansible.builtin.include_tasks: ../tasks/verify.yaml
+        - ansible.builtin.meta: end_play
+    - ansible.builtin.import_tasks: ../tasks/prerequisites.yaml
+    - ansible.builtin.import_tasks: ../tasks/policy.yaml
+    - ansible.builtin.import_tasks: ../tasks/snapshot.yaml
+    - name: Validate rendered firewall before creating a transaction
+      block:
+        - name: Create temporary candidate file
+          ansible.builtin.tempfile:
+            state: file
+            suffix: .nft
+          register: hardening_candidate
+        - name: Check nft syntax and actual CIDRs without applying
+          ansible.builtin.template:
+            src: ../templates/host.nft.j2
+            dest: "{{ hardening_candidate.path }}"
+            mode: '0600'
+            validate: /usr/sbin/nft -c -f %s
+      always:
+        - name: Remove temporary candidate
+          ansible.builtin.file:
+            path: "{{ hardening_candidate.path }}"
+            state: absent
+          when: hardening_candidate.path is defined
+    - name: Atomically claim a new root-owned transaction
+      ansible.builtin.command:
+        argv: [mkdir, -m, "0700", "{{ hardening_state }}"]
+      changed_when: true
+    - name: Stage root-owned Ansible recovery material before host mutation
+      block:
+        - name: Save variables and activation inputs
+          ansible.builtin.copy:
+            content: "{{ {'hardening_saved': hardening_saved} | to_nice_json }}"
+            dest: "{{ hardening_state }}/snapshot.json"
+            owner: root
+            group: root
+            mode: '0600'
+        - name: Copy fixed variables and root-owned local Ansible configuration
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../{{ item }}"
+            dest: "{{ hardening_state }}/{{ item }}"
+            owner: root
+            group: root
+            mode: '0600'
+          loop: [vars.yml, ansible.cfg]
+        - name: Copy native tasks and templates to recovery directory
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../{{ item }}/"
+            dest: "{{ hardening_state }}/{{ item }}/"
+            owner: root
+            group: root
+            mode: '0600'
+            directory_mode: '0700'
+          loop: [tasks, templates]
+        - name: Stage local playbooks for shared-lock transaction and timed recovery
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../recovery/{{ item }}"
+            dest: "{{ hardening_state }}/{{ item }}"
+            owner: root
+            group: root
+            mode: '0600'
+          loop: [activate-local.yaml, rollback-local.yaml, confirm-local.yaml]
+      rescue:
+        - name: Discard incomplete staging (no host policy has been applied)
+          ansible.builtin.file:
+            path: "{{ hardening_state }}"
+            state: absent
+        - ansible.builtin.fail:
+            msg: Failed to stage recovery material; no host policies applied.
+    - name: Apply native Ansible tasks under the same lock as watchdog and confirmation
+      ansible.builtin.command:
+        argv: [/usr/bin/flock, "{{ hardening_state }}/transaction.lock", /usr/bin/ansible-playbook,
+               -i, "localhost,", -c, local, "{{ hardening_state }}/activate-local.yaml"]
+        chdir: "{{ hardening_state }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ hardening_state }}/ansible.cfg"
+      register: hardening_apply_result
+      changed_when: true
+    - name: Report activation result and confirmation deadline
+      ansible.builtin.debug:
+        msg: "{{ hardening_apply_result.stdout_lines[-12:] }}"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Rollback unconfirmed IIoT Pi host hardening
+ConditionPathExists={{ hardening_state }}/pending
+
+[Service]
+Type=oneshot
+TimeoutStartSec=0
+WorkingDirectory={{ hardening_state }}
+Environment=ANSIBLE_CONFIG={{ hardening_state }}/ansible.cfg
+ExecStart=/usr/bin/flock {{ hardening_state }}/transaction.lock /usr/bin/ansible-playbook -i localhost, -c local {{ hardening_state }}/rollback-local.yaml -e hardening_automatic=true

@@ -1,0 +1,30 @@
+---
+- name: Require explicit storage and key access confirmation
+  ansible.builtin.assert:
+    that:
+      - hardening_confirm_healthy_storage | bool
+      - hardening_confirm_key_access | bool
+      - hardening_admin is match('^[a-z_][a-z0-9_-]*$')
+      - hardening_admin != 'root'
+      - hardening_ssh_sources is sequence
+      - hardening_ssh_sources is not string
+      - hardening_ssh_sources | length > 0
+    fail_msg: Supply your actual trusted management sources, healthy storage and tested key access.
+- name: Validate management sources safely before rendering
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.interface is match('^[A-Za-z0-9_.-]{1,15}$')
+      - item.interface not in ['lo','br-sim','br-cloud']
+      - item.cidr is match('^[0-9a-fA-F:.]+/[1-9][0-9]{0,2}$')
+    fail_msg: Management CIDR must be explicit, not 0/0 or an OT/cloud overlay.
+  loop: "{{ hardening_ssh_sources }}"
+- name: Validate VXLAN inventory values
+  ansible.builtin.assert:
+    that:
+      - hardening_vxlan_interface is match('^[A-Za-z0-9_.-]{1,15}$')
+      - hardening_vxlan_local is match('^[0-9.]+$')
+      - hardening_vxlan_peer is match('^[0-9.]+$')
+      - hardening_vxlan_local != hardening_vxlan_peer
+      - hardening_vxlan_port | int >= 1
+      - hardening_vxlan_port | int <= 65535

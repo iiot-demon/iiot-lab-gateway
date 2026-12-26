@@ -1,0 +1,4 @@
+# Managed by the secure Pi Ansible layer
+{% for key, value in hardening_ssh_policy.items() %}
+{{ key }} {{ value }}
+{% endfor %}

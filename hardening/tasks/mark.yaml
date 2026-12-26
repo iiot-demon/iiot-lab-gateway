@@ -1,0 +1,8 @@
+---
+- name: Mark mutation intent durably before changing runtime state
+  ansible.builtin.copy:
+    content: "{{ hardening_marker }}\n"
+    dest: "{{ hardening_state }}/{{ hardening_marker }}"
+    owner: root
+    group: root
+    mode: '0600'

@@ -1,0 +1,109 @@
+---
+- name: Inspect pending and confirmed markers
+  ansible.builtin.stat:
+    path: "{{ hardening_state }}/{{ item }}"
+  loop: [pending, confirmed]
+  register: hardening_markers
+- name: Require a live transaction
+  ansible.builtin.assert:
+    that: (hardening_markers.results | selectattr('stat.exists') | list | length) == 1
+- name: Read and verify owned-file snapshots
+  ansible.builtin.include_vars:
+    file: "{{ hardening_state }}/files.json"
+    name: hardening_fingerprints
+- name: Inspect current owned configuration
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    checksum_algorithm: sha256
+    follow: false
+  loop: "{{ hardening_fingerprints.files }}"
+  register: hardening_live_files
+- name: Check owner, permission and content drift
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - not item.stat.islnk
+      - item.stat.uid == 0
+      - item.stat.mode == item.item.mode
+      - item.stat.checksum == item.item.checksum
+    fail_msg: "Missing or modified hardening file {{ item.item.path }}"
+  loop: "{{ hardening_live_files.results }}"
+- name: Verify OpenSSH configuration
+  ansible.builtin.include_tasks: ssh-verify.yaml
+- name: Validate full sudo configuration
+  ansible.builtin.command: visudo -c
+  changed_when: false
+- name: Read configured runtime sysctls
+  ansible.builtin.command:
+    argv: [sysctl, -n, "{{ item.key }}"]
+  loop: "{{ hardening_saved.sysctl_wanted | dict2items }}"
+  changed_when: false
+  register: hardening_sysctl_live
+  failed_when: false
+- name: Verify sysctl values (allow removed dynamic interfaces)
+  ansible.builtin.assert:
+    that: >-
+      (item.rc == 0 and
+       ((item.stdout | int >= item.item.value | int) if item.item.key in hardening_sysctl_min
+        else (item.stdout | int == item.item.value | int)))
+      or
+      (item.rc != 0 and item.item.key is match('^net\.ipv[46]\.conf\.(?!all\.|default\.)') and
+       item.stderr is search('No such file or directory'))
+    fail_msg: "Runtime sysctl drift: {{ item.item.key }}"
+  loop: "{{ hardening_sysctl_live.results }}"
+- name: Read effective logging and core dump settings
+  ansible.builtin.command:
+    argv: [systemd-analyze, cat-config, "{{ item }}"]
+  loop: [systemd/journald.conf, systemd/coredump.conf]
+  register: hardening_logging_live
+  changed_when: false
+- name: Verify journal settings have not been overridden
+  ansible.builtin.assert:
+    that: (hardening_logging_live.results[0].stdout | regex_findall('(?m)^\s*' + item.key + '\s*=\s*(.*?)\s*$') | last | default('')) == item.value
+  loop: "{{ hardening_journal_settings | dict2items }}"
+- name: Verify coredump settings have not been overridden
+  ansible.builtin.assert:
+    that: (hardening_logging_live.results[1].stdout | regex_findall('(?m)^\s*' + item.key + '\s*=\s*(.*?)\s*$') | last | default('')) == item.value
+  loop: "{{ hardening_core_settings | dict2items }}"
+- name: Read live stateless nftables rules
+  ansible.builtin.command:
+    argv: [nft, -s, list, table, inet, "{{ hardening_table }}"]
+  register: hardening_live_nft
+  changed_when: false
+- name: Read saved nftables state
+  ansible.builtin.slurp:
+    src: "{{ hardening_state }}/nft.txt"
+  register: hardening_expected_nft
+- name: Verify runtime policy matches installed policy
+  ansible.builtin.assert:
+    that: hardening_live_nft.stdout | trim == (hardening_expected_nft.content | b64decode | trim)
+- name: Check firewall and previously active service health
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop: "{{ ([hardening_firewall_unit, 'auditd.service', 'systemd-journald.service'] + hardening_saved.active_services) | unique }}"
+  changed_when: false
+- name: Verify owned firewall enabled
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ hardening_firewall_unit }}"]
+  register: hardening_live_enabled
+  changed_when: false
+  failed_when: hardening_live_enabled.stdout | trim != 'enabled'
+- name: Inspect active audit rules
+  ansible.builtin.command: auditctl -l
+  register: hardening_live_audit
+  changed_when: false
+- name: Verify only expected project audit identities
+  ansible.builtin.assert:
+    that: >-
+      (hardening_live_audit.stdout_lines | select('search', '(^-w ' + (item | regex_escape) + ' | path=' + (item | regex_escape) + ' )') |
+       select('search','(-k |key=)iiot_pi_hardening') | list | length) > 0
+  loop: "{{ hardening_audit_paths }}"
+- name: Verify pending rollback timer is still armed
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ hardening_timer }}"]
+  changed_when: false
+  when: hardening_markers.results[0].stat.exists
+- name: Report profile status
+  ansible.builtin.debug:
+    msg: "PASS host hardening: {{ 'pending confirmation — test a fresh SSH login and telemetry' if hardening_markers.results[0].stat.exists else 'confirmed' }}"

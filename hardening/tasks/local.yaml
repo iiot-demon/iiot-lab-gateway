@@ -1,0 +1,24 @@
+---
+- name: Require only the local gateway
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'localhost'
+      - ansible_connection == 'local'
+      - ansible_play_hosts_all == ['localhost']
+    fail_msg: This layer runs only on the Raspberry Pi itself.
+- name: Read hardware model
+  ansible.builtin.slurp:
+    src: /proc/device-tree/model
+  register: hardening_model
+- name: Require a physical Raspberry Pi
+  ansible.builtin.assert:
+    that: "'Raspberry Pi' in (hardening_model.content | b64decode)"
+- name: Inspect Debian identity and systemd
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/etc/debian_version, /run/systemd/system]
+  register: hardening_platform
+- name: Require Debian-derived systemd OS
+  ansible.builtin.assert:
+    that: item.stat.exists
+  loop: "{{ hardening_platform.results }}"

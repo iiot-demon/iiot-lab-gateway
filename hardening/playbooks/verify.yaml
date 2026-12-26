@@ -1,0 +1,12 @@
+---
+- name: Verify secure Raspberry Pi host hardening
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - ansible.builtin.import_tasks: ../tasks/health.yaml
+    - ansible.builtin.import_tasks: ../tasks/load-state.yaml
+    - ansible.builtin.import_tasks: ../tasks/verify.yaml

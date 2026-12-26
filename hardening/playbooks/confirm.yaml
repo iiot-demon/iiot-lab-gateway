@@ -1,0 +1,26 @@
+---
+- name: Confirm hardening only after live SSH and telemetry acceptance
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - name: Require explicit live acceptance
+      ansible.builtin.assert:
+        that:
+          - hardening_confirm_access | bool
+          - not ansible_check_mode
+    - ansible.builtin.import_tasks: ../tasks/load-state.yaml
+    - name: Confirm under the same transaction lock used by watchdog
+      ansible.builtin.command:
+        argv: [/usr/bin/flock, "{{ hardening_state }}/transaction.lock", /usr/bin/ansible-playbook,
+               -i, "localhost,", -c, local, "{{ hardening_state }}/confirm-local.yaml"]
+        chdir: "{{ hardening_state }}"
+      environment:
+        ANSIBLE_CONFIG: "{{ hardening_state }}/ansible.cfg"
+      register: hardening_confirm_result
+      changed_when: true
+    - ansible.builtin.debug:
+        msg: "{{ hardening_confirm_result.stdout_lines[-12:] }}"

@@ -1,0 +1,22 @@
+---
+- name: Validate installed sshd configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
+- name: Read effective SSH settings
+  ansible.builtin.command: sshd -T
+  changed_when: false
+  register: hardening_effective_ssh
+- name: Check effective key-only SSH policy
+  ansible.builtin.assert:
+    that: (item.key | lower + ' ' + item.value) in hardening_effective_ssh.stdout_lines
+    fail_msg: "Effective SSH policy differs from {{ item.key }}={{ item.value }}. Check competing drop-ins."
+  loop: "{{ hardening_ssh_policy | dict2items }}"
+- name: Validate effective admin-specific SSH settings
+  ansible.builtin.command:
+    argv: [sshd, -T, -C, "user={{ hardening_saved.admin }},host=localhost,addr=127.0.0.1"]
+  changed_when: false
+  register: hardening_effective_admin_ssh
+- name: Check admin-specific effective policy
+  ansible.builtin.assert:
+    that: (item.key | lower + ' ' + item.value) in hardening_effective_admin_ssh.stdout_lines
+  loop: "{{ hardening_ssh_policy | dict2items }}"

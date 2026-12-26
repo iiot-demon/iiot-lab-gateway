@@ -1,0 +1,100 @@
+---
+- name: Inspect owned state, configuration and drop-in paths
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop: "{{ [hardening_state, hardening_config] + hardening_managed_files }}"
+  register: hardening_collisions
+- name: Refuse existing paths rather than overwrite them
+  ansible.builtin.assert:
+    that: not item.stat.exists
+    fail_msg: "Existing {{ item.item }}; verify/down/reset or resolve conflict first."
+  loop: "{{ hardening_collisions.results }}"
+- name: Inspect existing nftables table
+  ansible.builtin.command:
+    argv: [nft, list, table, inet, "{{ hardening_table }}"]
+  register: hardening_table_before
+  changed_when: false
+  failed_when: false
+- name: Require unused firewall table
+  ansible.builtin.assert:
+    that: hardening_table_before.rc != 0
+- name: Inspect reserved systemd unit names
+  ansible.builtin.command:
+    argv: [systemctl, show, -p, LoadState, --value, "{{ item }}"]
+  loop: "{{ [hardening_firewall_unit, hardening_timer, hardening_rollback_unit] }}"
+  register: hardening_units_before
+  changed_when: false
+  failed_when: false
+- name: Refuse pre-existing units
+  ansible.builtin.assert:
+    that: item.stdout | trim == 'not-found'
+  loop: "{{ hardening_units_before.results }}"
+- name: Read current IPv4 and IPv6 interfaces
+  ansible.builtin.command:
+    argv: [ls, -1, "/proc/sys/net/{{ item }}/conf"]
+  loop: [ipv4, ipv6]
+  register: hardening_net_conf
+  changed_when: false
+  failed_when: false
+- name: Construct sysctl inventory without changing forwarding, rp_filter or IPv6
+  ansible.builtin.set_fact:
+    hardening_sysctl_keys: >-
+      {{ (hardening_sysctl_min.keys() | list) + ['fs.suid_dumpable']
+         + ((hardening_net_conf.results[0].stdout_lines | select('match', '^[A-Za-z0-9_-]+$') | list)
+            | product(hardening_ipv4_keys) | map('join', '.') | map('regex_replace','^','net.ipv4.conf.') | list)
+         + ((hardening_net_conf.results[1].stdout_lines | select('match', '^[A-Za-z0-9_-]+$') | list)
+            | product(hardening_ipv6_keys) | map('join', '.') | map('regex_replace','^','net.ipv6.conf.') | list) }}
+- name: Read runtime values (unsupported controls are reported)
+  ansible.builtin.command:
+    argv: [sysctl, -n, "{{ item }}"]
+  loop: "{{ hardening_sysctl_keys }}"
+  register: hardening_sysctl_before
+  changed_when: false
+  failed_when: false
+- name: Initialize snapshots
+  ansible.builtin.set_fact:
+    hardening_sysctl_old: {}
+    hardening_sysctl_wanted: {}
+- name: Report unavailable parameters
+  ansible.builtin.debug:
+    msg: "Kernel parameter unavailable: {{ item.item }}"
+  loop: "{{ hardening_sysctl_before.results | rejectattr('rc', 'equalto', 0) | list }}"
+- name: Preserve stronger reversible settings and snapshot originals
+  ansible.builtin.set_fact:
+    hardening_sysctl_old: "{{ hardening_sysctl_old | combine({item.item: item.stdout | int}) }}"
+    hardening_sysctl_wanted: >-
+      {{ hardening_sysctl_wanted | combine({item.item:
+        ([item.stdout | int, hardening_sysctl_min[item.item] | int] | max)
+        if item.item in hardening_sysctl_min else
+        ([item.stdout | int, 0] | min) if (item.item is match('^net.ipv6.') and item.item.endswith('accept_source_route')) else 0}) }}
+  loop: "{{ hardening_sysctl_before.results | selectattr('rc','equalto',0) | list }}"
+  when: not (item.item == 'kernel.yama.ptrace_scope' and item.stdout | int == 3)
+- name: Inspect pre-existing running services
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop: "{{ hardening_services }}"
+  register: hardening_active_before
+  changed_when: false
+  failed_when: false
+- name: Store immutable inputs for the activation/rollback playbooks
+  ansible.builtin.set_fact:
+    hardening_saved:
+      admin: "{{ hardening_admin }}"
+      ssh_sources: "{{ hardening_ssh_sources }}"
+      ssh_ports: "{{ hardening_ssh_ports }}"
+      vxlan_interface: "{{ hardening_vxlan_interface }}"
+      vxlan_local: "{{ hardening_vxlan_local }}"
+      vxlan_peer: "{{ hardening_vxlan_peer }}"
+      vxlan_port: "{{ hardening_vxlan_port | int }}"
+      sysctl_old: "{{ hardening_sysctl_old }}"
+      sysctl_wanted: "{{ hardening_sysctl_wanted }}"
+      active_services: "{{ hardening_active_before.results | selectattr('rc','equalto',0) | map(attribute='item') | list }}"
+
+- name: Check audit namespace not already owned by another policy
+  ansible.builtin.command: auditctl -l
+  register: hardening_audit_before
+  changed_when: false
+- name: Require unused audit key
+  ansible.builtin.assert:
+    that: "'iiot_pi_hardening' not in hardening_audit_before.stdout"

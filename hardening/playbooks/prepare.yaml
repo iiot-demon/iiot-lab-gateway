@@ -1,0 +1,33 @@
+---
+- name: Prepare Pi hardening prerequisites on healthy media
+  hosts: hardening
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars_files: [../vars.yml]
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/local.yaml
+    - name: Require explicit storage confirmation
+      ansible.builtin.assert:
+        that: hardening_confirm_healthy_storage | bool
+        fail_msg: Recover/replace the failing Pi storage before installing packages.
+    - ansible.builtin.import_tasks: ../tasks/health.yaml
+    - name: Require clean package transaction state
+      ansible.builtin.command: dpkg --audit
+      register: hardening_dpkg
+      changed_when: false
+      failed_when: hardening_dpkg.rc != 0 or hardening_dpkg.stdout | trim != ''
+      check_mode: false
+    - name: Install missing hardening prerequisites (no full OS upgrade)
+      ansible.builtin.apt:
+        name: "{{ hardening_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Enable auditd
+      ansible.builtin.systemd_service:
+        name: auditd.service
+        enabled: true
+        state: started
+    - ansible.builtin.import_tasks: ../tasks/prerequisites.yaml
+      when: not ansible_check_mode

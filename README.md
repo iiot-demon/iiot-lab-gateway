@@ -132,3 +132,11 @@ ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml -K
 This is independent of the insecure launcher and Wazuh Cloud. It mirrors only
 traffic visible on the Pi and writes alert-only EVE JSON for the Wazuh agent.
 Stop the IDS before tearing down the OVS overlays.
+
+## Scenario 2 — opt-in Pi host hardening
+
+After recovering the Pi storage, follow [host hardening](hardening/README.md).
+The Pi-local profile includes key-only SSH, a scoped host firewall, kernel
+restrictions, bounded persistent logging, audit watches and a timed rollback.
+It is independent of the insecure launcher and PKI lifecycle; explicit live
+acceptance is required before confirming.

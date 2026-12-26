@@ -1,0 +1,60 @@
+name: Validate Pi host hardening
+on:
+  push:
+    paths:
+      - 'hardening/**'
+      - '.github/workflows/hardening.yml'
+  pull_request:
+    paths:
+      - 'hardening/**'
+      - '.github/workflows/hardening.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'ansible-core>=2.17,<2.21'
+      - run: python -m unittest discover -s hardening/tests -v
+      - run: ansible-playbook -i hardening/host.ini --syntax-check hardening/playbooks/manage.yaml
+      - name: Install validators
+        run: sudo apt-get update && sudo apt-get install -y nftables openssh-server sudo
+      - name: Render test-only policies
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "hardening")
+          import harden as h
+          p = dict(admin="test", ssh_allow=[("eth0", "192.168.10.2/32"), ("wlan0", "2001:db8::1/128")],
+                   ssh_ports=[22], vxlan_peer="192.168.10.2", vxlan_local="192.168.10.1",
+                   vxlan_iface="eth0", vxlan_port=4789)
+          Path("/tmp/iiot-test.nft").write_text(h.render_nft(p))
+          Path("/tmp/iiot-test-sshd.conf").write_text(h.ssh_text() + "HostKey /etc/ssh/ssh_host_ed25519_key\n")
+          Path("/tmp/iiot-test-sudoers").write_text(h.file_specs(p, {})[str(h.SUDO)][0])
+          PY
+      - name: Validate actual nftables in private namespace
+        run: |
+          sudo unshare --net bash -euc '
+            nft add table inet foreign_test
+            nft -c -f /tmp/iiot-test.nft
+            nft -f /tmp/iiot-test.nft
+            nft -f /tmp/iiot-test.nft
+            nft list table inet iiot_pi_host
+            nft list table inet foreign_test
+            nft delete table inet iiot_pi_host
+            nft list table inet foreign_test
+          '
+      - name: Verify actual OpenSSH and sudo configuration
+        run: |
+          sudo mkdir -p /run/sshd
+          sudo sshd -t -f /tmp/iiot-test-sshd.conf
+          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'passwordauthentication no'
+          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'permitrootlogin no'
+          sudo sshd -T -f /tmp/iiot-test-sshd.conf | grep -Fx 'kbdinteractiveauthentication no'
+          sudo visudo -cf /tmp/iiot-test-sudoers

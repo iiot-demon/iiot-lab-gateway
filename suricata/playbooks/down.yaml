@@ -1,0 +1,35 @@
+---
+- name: Stop passive gateway IDS and remove exclusively owned mirror outputs
+  hosts: suricata
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars.yml
+  tasks:
+    - name: Require Pi-local execution
+      ansible.builtin.assert:
+        that:
+          - groups.get('suricata', []) == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - suricata_config_dir == '/etc/iiot-suricata'
+    - name: Check installed IDS service
+      ansible.builtin.stat:
+        path: /etc/systemd/system/iiot-suricata.service
+      register: ids_unit
+    - name: Stop and disable only the dedicated IDS service
+      ansible.builtin.systemd_service:
+        name: iiot-suricata.service
+        state: stopped
+        enabled: false
+      when: ids_unit.stat.exists
+    - name: Check persisted mirror settings
+      ansible.builtin.stat:
+        path: "{{ suricata_config_dir }}/settings.json"
+      register: ids_settings
+    - name: Remove only owned mirrors and capture ports, leaving bridge and VXLAN intact
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, "{{ suricata_config_dir }}/mirrors.py", down, "{{ suricata_config_dir }}/settings.json"]
+      register: ids_removed
+      changed_when: (ids_removed.stdout | from_json).changed
+      when: ids_settings.stat.exists

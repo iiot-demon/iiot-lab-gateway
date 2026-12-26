@@ -23,5 +23,4 @@ full activation and verification steps.
 
 Do not ship every accelerometer sample to Wazuh. Node-RED gets process telemetry;
 Wazuh gets host and security events. Cloud connectivity must never be required
-for local process control. No Cloud enrollment, custom detection rules or live
-Suricata monitoring is claimed active yet.
+for local process control. The [Pi-local Suricata layer](../suricata/README.md) emits alert-only EVE JSON. On an enrolled agent, run `ansible-playbook playbooks/suricata-up.yaml -K` from `wazuh/` to safely add its log source, then enable/verify the Suricata integration in the Cloud dashboard. No Cloud enrollment or live Cloud ingestion is claimed active yet.

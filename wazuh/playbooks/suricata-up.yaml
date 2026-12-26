@@ -1,0 +1,100 @@
+---
+# Explicit post-enrollment activation, separate from Wazuh preparation.
+- name: Integrate local Suricata EVE alerts with the already enrolled Wazuh agent
+  hosts: wazuh
+  gather_facts: false
+  become: true
+  vars:
+    eve_path: /var/log/iiot-suricata/eve.json
+    agent_conf: /var/ossec/etc/ossec.conf
+  tasks:
+    - name: Require only the local gateway
+      ansible.builtin.assert:
+        that:
+          - groups.get('wazuh', []) == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+
+    - name: Require existing running Wazuh agent and IDS
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [wazuh-agent.service, iiot-suricata.service]
+      changed_when: false
+
+    - name: Check existing agent configuration
+      ansible.builtin.stat:
+        path: "{{ agent_conf }}"
+      register: existing_agent
+    - name: Check EVE output
+      ansible.builtin.stat:
+        path: "{{ eve_path }}"
+      register: existing_eve
+    - name: Require existing regular files (no enrollment attempted)
+      ansible.builtin.assert:
+        that:
+          - existing_agent.stat.exists and existing_agent.stat.isreg
+          - existing_eve.stat.exists and existing_eve.stat.isreg
+        fail_msg: "Enroll the Wazuh agent and start the gateway IDS first."
+
+    - name: Check local configuration for existing EVE source
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/check_suricata_config.py", "{{ agent_conf }}", "{{ eve_path }}"]
+      register: eve_config
+      changed_when: false
+
+    - name: Add only the local alert source and validate before restart
+      when: eve_config.stdout | trim == 'absent'
+      block:
+        - name: Add EVE JSON source without replacing enrollment settings
+          ansible.builtin.blockinfile:
+            path: "{{ agent_conf }}"
+            marker: "<!-- {mark} IIOT SURICATA EVE -->"
+            insertbefore: '^\s*</ossec_config>\s*$'
+            block: |
+              <localfile>
+                <location>{{ eve_path }}</location>
+                <log_format>json</log_format>
+              </localfile>
+            backup: true
+            validate: /var/ossec/bin/wazuh-logcollector -t -c %s
+          register: eve_insert
+          no_log: true
+          diff: false
+
+        - name: Restart enrolled agent to load the validated source
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: restarted
+          when: eve_insert.changed
+
+        - name: Verify the Wazuh agent starts after the change
+          ansible.builtin.command:
+            argv: [systemctl, is-active, wazuh-agent.service]
+          changed_when: false
+      rescue:
+        - name: Restore original configuration if a changed file was backed up
+          ansible.builtin.copy:
+            src: "{{ eve_insert.backup_file }}"
+            dest: "{{ agent_conf }}"
+            remote_src: true
+            owner: "{{ existing_agent.stat.pw_name }}"
+            group: "{{ existing_agent.stat.gr_name }}"
+            mode: "{{ existing_agent.stat.mode }}"
+          when: eve_insert.backup_file is defined
+          no_log: true
+          diff: false
+        - name: Restart using the restored configuration
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: restarted
+          when: eve_insert.backup_file is defined
+        - name: Report unsuccessful activation
+          ansible.builtin.fail:
+            msg: "EVE source activation failed; existing configuration was left unchanged or restored. Review the agent version and logs."
+
+    - name: Confirm exactly one local JSON EVE source
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/check_suricata_config.py", "{{ agent_conf }}", "{{ eve_path }}"]
+      register: final_eve
+      failed_when: final_eve.rc != 0 or final_eve.stdout | trim != 'present'
+      changed_when: false

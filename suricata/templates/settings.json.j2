@@ -1,0 +1,12 @@
+{{ {
+  'mirrors': suricata_capture,
+  'groups': {
+    'IIOT_MODBUS_SERVERS': suricata_modbus_servers,
+    'IIOT_MODBUS_CLIENTS': suricata_modbus_clients,
+    'IIOT_WRITE_CONTROLLER': suricata_write_controller,
+    'IIOT_OT_BROKER': suricata_ot_broker,
+    'IIOT_OT_PUBLISHERS': suricata_ot_publishers,
+    'IIOT_CLOUD_BROKER': suricata_cloud_broker,
+    'IIOT_CLOUD_FORWARDER': suricata_cloud_forwarder
+  }
+} | to_nice_json }}

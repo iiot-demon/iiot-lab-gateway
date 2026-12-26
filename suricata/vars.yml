@@ -1,0 +1,21 @@
+---
+# Read the existing Pi overlay inventory instead of creating parallel bridges.
+suricata_ovs_inventory: "{{ playbook_dir }}/../../ovs-host/host.ini"
+suricata_ot_bridge: "{{ lookup('ansible.builtin.ini', 'bridge_name', section='ovs:vars', file=suricata_ovs_inventory) }}"
+suricata_cloud_bridge: "{{ lookup('ansible.builtin.ini', 'cloud_bridge', section='ovs:vars', file=suricata_ovs_inventory) }}"
+suricata_ot_mtu: "{{ lookup('ansible.builtin.ini', 'ot_mtu', section='ovs:vars', file=suricata_ovs_inventory) | int }}"
+suricata_cloud_mtu: "{{ lookup('ansible.builtin.ini', 'cloud_mtu', section='ovs:vars', file=suricata_ovs_inventory) | int }}"
+suricata_config_dir: /etc/iiot-suricata
+suricata_log_dir: /var/log/iiot-suricata
+suricata_capture:
+  - {bridge: "{{ suricata_ot_bridge }}", port: iiot-ids-ot, mirror: iiot-ids-ot, mtu: "{{ suricata_ot_mtu }}"}
+  - {bridge: "{{ suricata_cloud_bridge }}", port: iiot-ids-cloud, mirror: iiot-ids-cloud, mtu: "{{ suricata_cloud_mtu }}"}
+# Baseline identities; review after secure segmentation or address changes.
+# IP allowlists provide detection context, not cryptographic identity.
+suricata_modbus_servers: [172.30.88.20, 172.30.88.21, 172.30.88.30, 172.30.88.31]
+suricata_modbus_clients: [172.30.88.1, 172.30.88.40]
+suricata_write_controller: [172.30.88.40]
+suricata_ot_broker: [172.30.88.1]
+suricata_ot_publishers: [172.30.88.50, 172.30.88.51, 172.30.88.52]
+suricata_cloud_broker: [172.30.99.2]
+suricata_cloud_forwarder: [172.30.99.1]

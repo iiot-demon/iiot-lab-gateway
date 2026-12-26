@@ -45,7 +45,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=pathlib.Path)
     parser.add_argument("--iiot-log", required=True)
-    parser.add_argument("--suricata-path", default="/var/log/suricata/eve.json")
+    parser.add_argument("--suricata-path", default="/var/log/iiot-suricata/eve.json")
     for option in ("suricata", "nftables", "docker", "secure-mqtt"):
         parser.add_argument(f"--{option}", action="store_true")
     verify(parser.parse_args())

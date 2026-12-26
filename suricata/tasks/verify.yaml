@@ -1,0 +1,19 @@
+---
+- name: Verify IDS service is active
+  ansible.builtin.command:
+    argv: [systemctl, is-active, iiot-suricata.service]
+  changed_when: false
+- name: Verify the two owned mirror targets and report receive counters
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, "{{ suricata_config_dir }}/mirrors.py", verify, "{{ suricata_config_dir }}/settings.json"]
+  register: ids_capture
+  changed_when: false
+- name: Report counter snapshot (traffic visibility requires live traffic)
+  ansible.builtin.debug:
+    msg: "{{ ids_capture.stdout | from_json }}"
+- name: Wait for the alert-only EVE JSON log to be created
+  ansible.builtin.wait_for:
+    path: "{{ suricata_log_dir }}/eve.json"
+    state: present
+    timeout: 30
+  changed_when: false

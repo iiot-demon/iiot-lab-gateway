@@ -44,6 +44,14 @@ jobs:
           ansible-playbook --syntax-check up.yaml
           ansible-playbook --list-hosts up.yaml
           ansible-playbook --tags preflight up.yaml
+      - name: Check independent Pi startup and secure network
+        run: |
+          bash -n stack.sh
+          bash -n secure/lifecycle.sh
+          for playbook in prepare.yaml secure/switch.yaml secure/network/*.yaml; do
+            [[ "$playbook" == */vars.yaml ]] && continue
+            ansible-playbook -i raspberry-host/host.ini -i ovs-host/host.ini "$playbook" --syntax-check
+          done
       - name: Compile Python
         run: python -m compileall -q services
       - name: Run unit tests

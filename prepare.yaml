@@ -1,0 +1,93 @@
+---
+- name: Prepare the Pi without changing the Ethernet SSH transport
+  hosts: raspberry
+  gather_facts: false
+  become: true
+  environment:
+    DOCKER_HOST: unix:///var/run/docker.sock
+    DOCKER_CONTEXT: ""
+  tasks:
+    - ansible.builtin.assert:
+        that:
+          - groups['all'] == ['localhost'] and ansible_connection == 'local'
+          - uplink_ifname != ifname
+    - name: Check existing Wi-Fi management route
+      ansible.builtin.command: ip -4 route show default dev {{ uplink_ifname }}
+      register: wifi_route
+      changed_when: false
+    - name: Offer a saved uplink only when the Wi-Fi route is missing
+      when: not wifi_route.stdout
+      block:
+        - name: List saved profiles without credentials
+          ansible.builtin.command: nmcli -f NAME,TYPE,DEVICE connection show
+          register: saved_wifi
+          changed_when: false
+        - ansible.builtin.debug:
+            var: saved_wifi.stdout_lines
+        - name: Ask which saved Wi-Fi profile to activate
+          ansible.builtin.pause:
+            prompt: "Existing Wi-Fi uplink profile on {{ uplink_ifname }} (name only, blank to stop)"
+          register: wifi_choice
+        - ansible.builtin.assert:
+            that: wifi_choice.user_input | default('') | trim | length > 0
+            fail_msg: Connect the Pi to its management Wi-Fi and retry.
+        - name: Validate an existing Wi-Fi client profile
+          ansible.builtin.command:
+            argv: [nmcli, -g, "connection.type,802-11-wireless.mode", connection, show, id, "{{ wifi_choice.user_input }}"]
+          register: profile
+          changed_when: false
+          failed_when: >-
+            profile.rc != 0 or profile.stdout_lines[0] != '802-11-wireless'
+            or (profile.stdout_lines[1] | default('')) not in ['infrastructure', '', '--']
+        - ansible.builtin.command: nmcli radio wifi on
+        - name: Reconnect only the selected management profile
+          ansible.builtin.command:
+            argv: [nmcli, --wait, "35", connection, up, id, "{{ wifi_choice.user_input }}", ifname, "{{ uplink_ifname }}"]
+    - ansible.builtin.import_tasks: raspberry-host/tasks/inspect.yaml
+    - name: Start existing Pi services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+      loop: [openvswitch-switch.service, docker.service]
+    - name: Check Pi Docker and Compose
+      ansible.builtin.command: "{{ item }}"
+      loop: [docker info, docker compose version, ovs-vsctl --version]
+      changed_when: false
+    - name: Check for installed secure policy
+      ansible.builtin.stat:
+        path: /etc/iiot-s2.nft
+      register: s2_policy
+    - name: Refuse implicit downgrade
+      when: lab_mode | default('prepare') == 'insecure'
+      block:
+        - ansible.builtin.command: docker ps -aq --filter label=com.docker.compose.project=iiot-gateway-s2
+          register: secured
+          changed_when: false
+        - ansible.builtin.assert:
+            that: not s2_policy.stat.exists and not secured.stdout
+            fail_msg: "Pi Scenario 2 detected. Use the secure launcher or explicitly roll back the secure profile first."
+    - name: Check secure prerequisites before stopping the old scenario
+      when: lab_mode | default('prepare') == 'secure'
+      block:
+        - ansible.builtin.command: iptables -w 5 -S DOCKER-USER
+          changed_when: false
+        - ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+          register: forwarding
+          changed_when: false
+          failed_when: forwarding.rc != 0 or forwarding.stdout != '1'
+        - name: Verify the Pi bundle and compose inputs
+          ansible.builtin.command: bash secure/lifecycle.sh inputs
+          args:
+            chdir: "{{ playbook_dir }}"
+          environment:
+            IIOT_PKI_DIR: "{{ lookup('env','HOME') }}/.local/share/iiot-pki/gateway"
+          changed_when: false
+        - name: Check the Pi trusts the same CA as Debian
+          ansible.builtin.stat:
+            path: "{{ lookup('env','HOME') }}/.local/share/iiot-pki/gateway/gateway-broker/ca.pem"
+            checksum_algorithm: sha256
+          register: root_ca
+        - ansible.builtin.assert:
+            that: root_ca.stat.checksum == expected_ca
+            fail_msg: The gateway and Debian deployment bundles use different CAs.
+          when: expected_ca is defined

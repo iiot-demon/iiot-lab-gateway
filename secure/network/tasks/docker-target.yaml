@@ -1,0 +1,3 @@
+- name: Select the Pi system Docker socket
+  ansible.builtin.set_fact:
+    iiot_docker: {socket: "unix:///var/run/docker.sock", rootless: false, uid: 0}

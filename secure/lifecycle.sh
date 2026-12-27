@@ -9,17 +9,24 @@ export COMPOSE_DISABLE_ENV_FILE=1
 unset DOCKER_CONTEXT
 export DOCKER_HOST=unix:///var/run/docker.sock
 compose=(docker compose --project-directory "$root" -f "$root/compose.secure.yaml")
-preflight() {
+inputs() {
   : "${IIOT_PKI_DIR:?Set the absolute private gateway certificate bundle path}"
   python3 "$root/secure/check-pki.py" gateway-broker gateway-health gateway-collector gateway-modbus gateway-forwarder-source gateway-forwarder-target
-  systemctl is-active --quiet iiot-s2.service iiot-s2-links.service
+  "${compose[@]}" config --quiet
+}
+preflight() {
+  inputs
+  docker info >/dev/null || { echo "Pi Docker is unavailable. Run bash stack.sh prepare." >&2; return 1; }
+  for unit in iiot-s2.service iiot-s2-links.service; do
+    systemctl is-active --quiet "$unit" || { echo "Pi $unit missing or inactive. Run bash up.sh secure from Debian." >&2; return 1; }
+  done
   for ip in 172.30.88.1/24 172.30.99.1/24; do
     ip -4 -o addr show | grep -Fq " $ip " || { echo "Missing overlay address: $ip" >&2; return 1; }
   done
   [[ -z "$(docker ps -aq --filter label=com.docker.compose.project=iiot-gateway-s1)" ]] || { echo "Stop and remove the insecure gateway containers first (retain volumes)." >&2; return 1; }
-  "${compose[@]}" config --quiet
 }
 case "${1:-}" in
+  inputs) inputs ;;
   preflight) preflight ;;
   up|verify) exec ansible-playbook -i localhost, -c local "$root/hardening/playbooks/containers-$1.yaml" ;;
   down) : "${IIOT_PKI_DIR:?Set bundle path}"; "${compose[@]}" down; if systemctl cat iiot-gateway-containers.timer >/dev/null 2>&1; then systemctl disable --now iiot-gateway-containers.timer; fi ;;

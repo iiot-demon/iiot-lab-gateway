@@ -2,6 +2,25 @@
 
 Raspberry Pi edge/security gateway for the `iiot-demon` industrial IoT laboratory.
 
+## Distributed startup
+
+This checkout is the only repository required on the Pi. From its root run
+`bash stack.sh prepare` to check the saved Wi-Fi uplink and start the existing
+Docker and OVS services. When Wi-Fi is down select the saved management
+profile by name. Do not select the phone AP. Preparation never changes eth0.
+
+Use the parent project's `bash up.sh` (Scenario 1) or `bash up.sh secure`
+(Scenario 2) on Debian for the full coordinated workflow. The latter checks
+the Pi PKI bundle, stops the prior gateway apps and dedicated phone AP,
+applies the local VLAN policy, then verifies encrypted traffic. It preserves
+named volumes and does not change host hardening, Wazuh or IDS configuration.
+Use the Wi-Fi SSH address or console if the Ethernet profile must change.
+For local network maintenance after stopping workloads:
+
+    net=(-i raspberry-host/host.ini -i ovs-host/host.ini)
+    ansible-playbook "${net[@]}" secure/network/pi-up.yaml -K
+    ansible-playbook "${net[@]}" secure/network/pi-verify.yaml -K
+
 ## Scenario 1 — VXLAN local Ansible workflow (recommended)
 
 Start the complete insecure gateway with one Ansible invocation:

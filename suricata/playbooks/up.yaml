@@ -15,6 +15,7 @@
           - suricata_config_dir == '/etc/iiot-suricata'
           - suricata_log_dir == '/var/log/iiot-suricata'
         fail_msg: "Run locally on the Pi with its dedicated IDS paths."
+    - ansible.builtin.import_tasks: ../tasks/profile.yaml
     - name: Inspect stock Suricata service
       ansible.builtin.command:
         argv: [systemctl, "{{ item }}", suricata.service]
@@ -88,7 +89,7 @@
           changed_when: false
         - name: Validate candidate YAML and signatures before replacing the config
           ansible.builtin.command:
-            argv: [/usr/bin/suricata, -T, -c, "{{ ids_stage.path }}/suricata.yaml", -S, "{{ playbook_dir }}/../files/iiot.rules", -l, "{{ suricata_log_dir }}"]
+            argv: [/usr/bin/suricata, -T, -c, "{{ ids_stage.path }}/suricata.yaml", -S, "{{ playbook_dir }}/../files/{{ suricata_rules }}", -l, "{{ suricata_log_dir }}"]
           changed_when: false
 
         - name: Install settings and YAML
@@ -110,7 +111,7 @@
             mode: '0640'
           loop:
             - {src: mirrors.py, dest: mirrors.py}
-            - {src: iiot.rules, dest: rules/iiot.rules}
+            - {src: "{{ suricata_rules }}", dest: rules/iiot.rules}
           register: ids_files
 
         - name: Install dedicated service with boot-time mirror reconciliation

@@ -10,12 +10,16 @@ suricata_log_dir: /var/log/iiot-suricata
 suricata_capture:
   - {bridge: "{{ suricata_ot_bridge }}", port: iiot-ids-ot, mirror: iiot-ids-ot, mtu: "{{ suricata_ot_mtu }}"}
   - {bridge: "{{ suricata_cloud_bridge }}", port: iiot-ids-cloud, mirror: iiot-ids-cloud, mtu: "{{ suricata_cloud_mtu }}"}
-# Baseline identities; review after secure segmentation or address changes.
+# The collectors reach OVS through gateway masquerading. The controller and
+# publishers keep their source addresses when routed from VLANs 20 and 30.
+suricata_rules: "{{ 'secure.rules' if ids_profile == 'secure' else 'iiot.rules' }}"
 # IP allowlists provide detection context, not cryptographic identity.
 suricata_modbus_servers: [172.30.88.20, 172.30.88.21, 172.30.88.30, 172.30.88.31]
-suricata_modbus_clients: [172.30.88.1, 172.30.88.40]
-suricata_write_controller: [172.30.88.40]
+suricata_modbus_clients: "{{ ['172.30.88.1'] + suricata_write_controller }}"
+suricata_write_controller: "{{ ['172.30.20.40'] if ids_profile == 'secure' else ['172.30.88.40'] }}"
 suricata_ot_broker: [172.30.88.1]
-suricata_ot_publishers: [172.30.88.50, 172.30.88.51, 172.30.88.52]
+suricata_ot_publishers: >-
+  {{ ['172.30.30.50', '172.30.30.51', '172.30.30.52'] if ids_profile == 'secure'
+     else ['172.30.88.50', '172.30.88.51', '172.30.88.52'] }}
 suricata_cloud_broker: [172.30.99.2]
 suricata_cloud_forwarder: [172.30.99.1]

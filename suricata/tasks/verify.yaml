@@ -17,3 +17,28 @@
     state: present
     timeout: 30
   changed_when: false
+
+- name: Check installed IDS addresses and capture settings
+  ansible.builtin.template:
+    src: ../templates/settings.json.j2
+    dest: "{{ suricata_config_dir }}/settings.json"
+    owner: root
+    group: root
+    mode: '0640'
+  check_mode: true
+  register: expected_settings
+  failed_when: expected_settings is failed or expected_settings is changed
+- name: Check deployed signature set against selected profile
+  ansible.builtin.copy:
+    src: "../files/{{ suricata_rules }}"
+    dest: "{{ suricata_config_dir }}/rules/iiot.rules"
+    owner: root
+    group: root
+    mode: '0640'
+  check_mode: true
+  register: expected_rules
+  failed_when: expected_rules is failed or expected_rules is changed
+- name: Validate active IDS file and rules
+  ansible.builtin.command:
+    argv: [/usr/bin/suricata, -T, -c, "{{ suricata_config_dir }}/suricata.yaml"]
+  changed_when: false

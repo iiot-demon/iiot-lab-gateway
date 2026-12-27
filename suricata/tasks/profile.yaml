@@ -1,0 +1,14 @@
+---
+- name: Detect installed Scenario 2 policy
+  ansible.builtin.stat:
+    path: /etc/iiot-s2.nft
+    get_checksum: false
+  register: ids_policy
+- name: Resolve passive IDS profile
+  ansible.builtin.set_fact:
+    ids_profile: "{{ suricata_profile | default('secure' if ids_policy.stat.exists else 'baseline') }}"
+- ansible.builtin.assert:
+    that: ids_profile in ['secure', 'baseline']
+- name: Report selected detection profile
+  ansible.builtin.debug:
+    var: ids_profile

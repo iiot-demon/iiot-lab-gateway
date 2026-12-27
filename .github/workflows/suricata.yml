@@ -77,6 +77,15 @@ jobs:
           sudo suricata -c /etc/iiot-suricata/suricata.yaml -r /tmp/iiot-ids.pcap -l /tmp/iiot-ids-offline
           sudo chmod a+r /tmp/iiot-ids-offline/eve.json
           python suricata/tests/offline_pcap.py verify /tmp/iiot-ids-offline/eve.json
+      - name: Verify Scenario 2 policy and offline encrypted and cleartext fixtures
+        run: |
+          ansible-playbook -i suricata/host.ini suricata/playbooks/up.yaml -e suricata_profile=secure
+          ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml -e suricata_profile=secure
+          python suricata/tests/offline_pcap.py generate /tmp/s2.pcap --secure
+          sudo mkdir /tmp/s2-ids
+          sudo suricata -c /etc/iiot-suricata/suricata.yaml -r /tmp/s2.pcap -l /tmp/s2-ids
+          sudo chmod a+r /tmp/s2-ids/eve.json
+          python suricata/tests/offline_pcap.py verify /tmp/s2-ids/eve.json --secure
       - name: Teardown only owned mirror ports
         if: always()
         run: |

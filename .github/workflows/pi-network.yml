@@ -28,7 +28,7 @@ jobs:
             ansible-playbook "${inv[@]}" secure/network/tests/pi-lab.yaml --skip-tags physical "${flags[@]}"
             if [[ "$mode" == compat ]]; then
               ! sudo grep -q 'meta ibrname' /etc/iiot-s2.nft
-              sudo grep -F 'iifname "br-iiot-s2" oifname "br-iiot-s2" counter drop' /etc/iiot-s2.nft
+              sudo grep -F 'iifname "br-iiot-s2" oifname "br-iiot-s2" counter jump denied' /etc/iiot-s2.nft
             else
               sudo grep -F 'meta ibrname' /etc/iiot-s2.nft
             fi

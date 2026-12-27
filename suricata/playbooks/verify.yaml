@@ -14,4 +14,5 @@
           - ansible_connection == 'local'
           - suricata_config_dir == '/etc/iiot-suricata'
           - suricata_log_dir == '/var/log/iiot-suricata'
+    - ansible.builtin.import_tasks: ../tasks/profile.yaml
     - ansible.builtin.import_tasks: ../tasks/verify.yaml

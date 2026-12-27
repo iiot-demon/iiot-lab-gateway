@@ -9,7 +9,7 @@ wazuh_iiot_events_log: ""
 wazuh_collect_suricata: false
 wazuh_suricata_eve_path: /var/log/iiot-suricata/eve.json
 wazuh_collect_nftables: false
-# The future firewall playbooks must emit this prefix, with rate limiting.
+# Scenario 2 inet drop rules emit this rate-limited prefix.
 wazuh_nftables_log_prefix: IIOT_DENY
 # Requires the agent-compatible Python Docker SDK, an accessible Docker API
 # and a review of the privilege boundary; not automatic for rootless Docker.

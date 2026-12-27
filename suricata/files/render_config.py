@@ -24,6 +24,10 @@ def render(stock, settings, config_dir, log_dir):
     cfg.setdefault("app-layer", {}).setdefault("protocols", {}).setdefault("modbus", {}).update({
         "enabled": True, "detection-ports": {"dp": "[502,5020]"}
     })
+    if settings.get("profile") == "secure":
+        # Explicit TLS detection on non-standard laboratory ports.
+        cfg["app-layer"]["protocols"].setdefault("tls", {})["enabled"] = True
+        cfg["app-layer"]["protocols"].setdefault("mqtt", {})["enabled"] = True
     cfg["af-packet"] = [
         {"interface": spec["port"], "threads": 1, "cluster-id": 51 + n,
          "cluster-type": "cluster_flow", "defrag": True, "use-mmap": True,

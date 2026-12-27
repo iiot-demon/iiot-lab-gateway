@@ -33,24 +33,37 @@
     - ovs_extra_ports | length > 0
   vars:
     ovs_extra_ports: "{{ ovs_ports.stdout_lines | difference([tunnel_name]) }}"
+    ovs_s2_ports: "{{ ['iiot-ctrl20', 'iiot-iot30'] if (ovs_s2 | default(false) and bridge_name == 'br-sim') else [] }}"
   block:
     - name: Refuse unexpected ports on this bridge
       ansible.builtin.assert:
         that:
           - ovs_capture_port is defined
-          - ovs_extra_ports == [ovs_capture_port]
+          - ovs_extra_ports | difference(ovs_s2_ports + [ovs_capture_port]) | length == 0
         fail_msg: >-
           Unexpected ports on {{ bridge_name }} besides {{ tunnel_name }}:
           {{ ovs_extra_ports | join(', ') }}. Check ownership before proceeding.
 
+    - name: Check ownership and VLANs of existing Scenario 2 router ports
+      ansible.builtin.command:
+        argv: [ovs-vsctl, --timeout=5, get, Port, "{{ item }}", external_ids:iiot_s2, vlan_mode, tag, trunks, "--", get, Interface, "{{ item }}", type]
+      loop: "{{ ovs_extra_ports | intersect(ovs_s2_ports) }}"
+      register: ovs_s2_access
+      changed_when: false
+      failed_when: >-
+        ovs_s2_access.rc != 0 or ovs_s2_access.stdout_lines !=
+        ['managed', 'access', ('20' if item == 'iiot-ctrl20' else '30'), '[]', 'internal']
+
     - name: Verify Suricata mirror ownership, output attachment and capture interfaces
       ansible.builtin.command:
         argv: [/usr/bin/python3, /etc/iiot-suricata/mirrors.py, verify, /etc/iiot-suricata/settings.json]
+      when: ovs_capture_port in ovs_extra_ports
       register: ovs_verified_ids
       changed_when: false
       check_mode: false
 
     - name: Require this exact bridge and port in the verified capture list
+      when: ovs_capture_port in ovs_extra_ports
       ansible.builtin.assert:
         that: >-
           (ovs_verified_ids.stdout | from_json).capture

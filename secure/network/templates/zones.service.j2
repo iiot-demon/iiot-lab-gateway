@@ -6,6 +6,9 @@ Before=docker.service openvswitch-switch.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+{% if pi_bridge_compat %}
+ExecStartPre=/usr/sbin/modprobe br_netfilter
+{% endif %}
 ExecStart=/usr/sbin/nft -f /etc/iiot-s2.nft
 ExecReload=/usr/sbin/nft -f /etc/iiot-s2.nft
 

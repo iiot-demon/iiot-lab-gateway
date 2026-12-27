@@ -3,6 +3,7 @@
   hosts: raspberry
   gather_facts: false
   become: true
+  vars_files: [secure/network/vars.yaml]
   environment:
     DOCKER_HOST: unix:///var/run/docker.sock
     DOCKER_CONTEXT: ""
@@ -75,6 +76,7 @@
           register: forwarding
           changed_when: false
           failed_when: forwarding.rc != 0 or forwarding.stdout != '1'
+        - ansible.builtin.import_tasks: secure/network/tasks/policy-check.yaml
         - name: Verify the Pi bundle and compose inputs
           ansible.builtin.command: bash secure/lifecycle.sh inputs
           args:

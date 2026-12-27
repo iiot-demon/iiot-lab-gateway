@@ -13,8 +13,26 @@ Use the parent project's `bash up.sh` (Scenario 1) or `bash up.sh secure`
 (Scenario 2) on Debian for the full coordinated workflow. The latter checks
 the Pi PKI bundle, stops the prior gateway apps and dedicated phone AP,
 applies the local VLAN policy, then verifies encrypted traffic. It preserves
-named volumes and does not change host hardening, Wazuh or IDS configuration.
+named volumes and refreshes the profile of an already active gateway IDS.
+Host hardening and Wazuh are managed separately.
 Use the Wi-Fi SSH address or console if the Ethernet profile must change.
+
+Secure preparation tests the complete nftables policy with `nft -c` before
+stopping Scenario 1. It prefers native bridge filtering. If the kernel
+rejects bridge metadata or bridge connection tracking, the Pi uses
+`br_netfilter` and stateful inet rules for IP traffic switched inside the
+DMZ. This requires the bridge IP hooks to be available (on a dedicated Pi,
+load the module with `sudo modprobe br_netfilter` if missing). The link unit
+enables both hooks on `br-iiot-s2` and verification checks both. The plays
+do not write global bridge sysctls. Only the collector and forwarder may
+open MQTT connections to the broker. The compatibility path filters IP
+traffic, not arbitrary Ethernet frames. Keep the DMZ dedicated to the
+three hardened containers with all Linux capabilities dropped.
+
+To run the secure prerequisite checks without stopping applications:
+
+    bash stack.sh prepare secure
+
 For local network maintenance after stopping workloads:
 
     net=(-i raspberry-host/host.ini -i ovs-host/host.ini)
@@ -123,34 +141,20 @@ port mappings. See [Pi-local lifecycle](docs/pi-local.md#routed-ot-upgrade).
 
 See [local cloud VXLAN workflow](docs/cloud-vxlan.md) for the separate cloud network and coordinated Ansible deployment.
 
-## Optional Wazuh endpoint monitoring preparation
+## Pi monitoring
 
-Prepare monitoring on the Raspberry Pi itself (not in the parent project or a
-container):
-
-```bash
-cd ~/iiot-lab-gateway/wazuh
-ansible-playbook playbooks/up.yaml -K
-ansible-playbook playbooks/verify.yaml -K
-```
-
-See [Wazuh preparation](wazuh/README.md) and [future Cloud enrollment](docs/wazuh.md).
-The playbooks stage local agent monitoring configuration, SCA and audit rules only;
-they do not install or enroll agents or change the insecure startup.
-
-## Optional passive Suricata IDS
-
-Start the [Pi-local Suricata layer](suricata/README.md) after the OVS overlays:
+After the gateway OVS bridges exist, run the following from the Pi checkout.
 
 ```bash
-cd ~/iiot-lab-gateway
-ansible-playbook -i suricata/host.ini suricata/playbooks/up.yaml -K
-ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml -K
+bash stack.sh monitoring
+bash stack.sh monitoring-verify
 ```
 
-This is independent of the insecure launcher and Wazuh Cloud. It mirrors only
-traffic visible on the Pi and writes alert-only EVE JSON for the Wazuh agent.
-Stop the IDS before tearing down the OVS overlays.
+The [passive IDS](suricata/README.md) selects the deployed network profile.
+The [Wazuh playbooks](wazuh/README.md) prepare the gateway profile, apply it
+to an installed agent and leave a stopped agent stopped. If the package is
+missing, use the versioned installer described in the Wazuh guide before
+verification. Enrollment and manager configuration stay separate.
 
 ## Scenario 2 — opt-in Pi host hardening
 

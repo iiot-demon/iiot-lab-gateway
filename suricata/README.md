@@ -69,40 +69,36 @@ are retained separately. Files live in `/var/log/iiot-suricata`, with root-owned
 access and log rotation (7 rotations, size trigger checked when logrotate runs;
 this is not a hard disk quota). No remote upload is performed by Suricata.
 
-## Wazuh integration
+## Secure profile and local Wazuh handoff
 
-Optional staging of the existing gateway Wazuh security profile:
+The Pi selects the secure profile when /etc/iiot-s2.nft exists. Reapplying
+the gateway network or rolling back refreshes an active IDS. The independent
+up and verify playbooks accept `-e suricata_profile=secure` or
+`-e suricata_profile=baseline` for controlled testing. The verifier compares
+the installed settings and signatures with the selected profile.
 
-```bash
-cd ~/iiot-lab-gateway/wazuh
-ansible-playbook playbooks/up.yaml -e wazuh_collect_suricata=true -K
-ansible-playbook playbooks/verify.yaml -e wazuh_collect_suricata=true -K
-```
+The secure profile expects controller 172.30.20.40, MQTT publishers
+172.30.30.50–52, the four field devices in 172.30.88.0/24 and the existing
+gateway and cloud broker addresses. It retains 4200001, 4200003 and 4200004.
+The plaintext write rule 4200002 stays in Scenario 1.
 
-Staging alone does not install or enroll the Wazuh agent. Once the Pi is
-enrolled in Wazuh Cloud, with the agent and IDS running, activate only EVE
-collection with the following separate playbook:
+| SID | Scenario 2 observation |
+|---|---|
+| 4200010 | Recognized cleartext Modbus on a protected device link |
+| 4200011 | Cleartext MQTT CONNECT header to a protected broker |
+| 4200012 | Direct TCP connection attempt from an OT subnet to the cloud subnet |
+| 4200013 | Known publisher contacting the OT broker outside port 1883 |
+| 4200014 | Publisher TLS ClientHello header to a different destination |
+| 4200015 | Controller contacting a field device outside port 5020 |
 
-```bash
-ansible-playbook playbooks/suricata-up.yaml -K
-```
+Header matches are indicators. They do not authenticate the peer, inspect
+encrypted writes or guarantee detection of every protocol variant.
+A mirror sees only frames reaching the gateway. Use the broker, controller
+and application logs for authorized operations inside TLS sessions.
 
-It checks for exactly one existing JSON localfile for
-`/var/log/iiot-suricata/eve.json`, inserts one if absent, validates the
-agent configuration with the installed logcollector, backs up the old
-configuration, and restarts the agent only if needed. Conflicting entries
-require manual review. Enrollment credentials, manager settings, and other
-agent configuration are not replaced. See [Wazuh preparation](../wazuh/README.md)
-for the remaining optional SCA/FIM/audit settings. Do not separately add a
-duplicate EVE localfile via agent-group configuration.
-
-On the management side, enable the native Suricata integration if required
-by the deployed Wazuh version. In the Wazuh dashboard, inspect the agent's
-Suricata alerts and filter by signature IDs 4200001–4200004. Wazuh 4.x
-includes native JSON rules for Suricata; newer releases may require enabling
-the Suricata integration through Ruleset management. See the [Wazuh
-Suricata integration documentation](https://documentation.wazuh.com/current/proof-of-concept-guide/integrate-network-ids-suricata.html).
-No Cloud-side rule change or enrollment is automated.
+Run `bash stack.sh monitoring` from the Pi checkout to set up both layers.
+See [local agent configuration](../wazuh/README.md) for the separate
+post-enrollment step. Keep a single local EVE source per agent.
 
 ## Stop, without affecting process forwarding
 

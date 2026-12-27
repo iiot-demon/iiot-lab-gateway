@@ -39,3 +39,11 @@
   register: exceptions
   changed_when: false
   failed_when: exceptions.rc != 0 or exceptions.stdout_lines | select('search','iiot-s2') | list | length != 8
+
+- name: Require both IP filtering hooks on the Pi DMZ bridge in compatibility mode
+  ansible.builtin.command: cat /sys/class/net/{{ local_bridge }}/bridge/{{ item }}
+  loop: [nf_call_iptables, nf_call_ip6tables]
+  register: bridge_hook
+  changed_when: false
+  failed_when: bridge_hook.rc != 0 or bridge_hook.stdout != '1'
+  when: pi_bridge_compat

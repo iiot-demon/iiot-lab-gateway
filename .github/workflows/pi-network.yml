@@ -1,0 +1,38 @@
+name: Pi DMZ firewall
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  traffic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nftables openvswitch-switch
+          pip install 'ansible-core>=2.19,<2.21'
+          sudo systemctl start openvswitch-switch
+          sudo modprobe br_netfilter
+          sudo ovs-vsctl add-br br-sim -- set Bridge br-sim external_ids:iiot-owner=iiot-lab-gateway
+          sudo ovs-vsctl add-br br-cloud -- set Bridge br-cloud external_ids:iiot-owner=iiot-lab-gateway
+          sudo ovs-vsctl add-port br-sim vxlan0 -- set Interface vxlan0 type=internal
+          sudo ovs-vsctl add-port br-cloud vxlan1 -- set Interface vxlan1 type=internal
+          sudo iptables -S DOCKER-USER || sudo iptables -N DOCKER-USER
+      - name: Check both native and Pi-compatible filtering on disposable bridges
+        run: |
+          inv=(-i raspberry-host/host.ini -i ovs-host/host.ini)
+          for mode in native compat; do
+            flags=()
+            if [[ "$mode" == compat ]]; then flags=(-e '{"pi_bridge_compat":true}'); fi
+            ansible-playbook "${inv[@]}" secure/network/tests/pi-lab.yaml --skip-tags physical "${flags[@]}"
+            if [[ "$mode" == compat ]]; then
+              ! sudo grep -q 'meta ibrname' /etc/iiot-s2.nft
+              sudo grep -F 'iifname "br-iiot-s2" oifname "br-iiot-s2" counter jump denied' /etc/iiot-s2.nft
+            else
+              sudo grep -F 'meta ibrname' /etc/iiot-s2.nft
+            fi
+            ansible-playbook "${inv[@]}" ovs-host/playbooks/verify.yaml --tags inspect -e '{"ovs_s2":true}'
+            bash secure/network/tests/traffic.sh
+            ansible-playbook "${inv[@]}" secure/network/down.yaml -e confirm_remove_policy=true
+          done

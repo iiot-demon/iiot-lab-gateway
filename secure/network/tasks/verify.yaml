@@ -1,3 +1,5 @@
+- ansible.builtin.import_tasks: policy-check.yaml
+
 - name: Verify the direct underlay route
   tags: [physical]
   ansible.builtin.command: ip -4 -j route get {{ tunnel_remote_ip }}

@@ -1,7 +1,7 @@
 - import_playbook: pi-check.yaml
 - import_playbook: ../../raspberry-host/playbooks/verify.yaml
 - import_playbook: ../../ovs-host/playbooks/verify.yaml
-  vars: {ot_mtu: 1446, cloud_mtu: 1446}
+  vars: {ot_mtu: 1446, cloud_mtu: 1446, ovs_s2: true}
 - hosts: localhost
   gather_facts: false
   become: true

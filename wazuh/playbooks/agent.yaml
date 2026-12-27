@@ -1,0 +1,161 @@
+---
+- name: Manage only gateway-local monitoring on a Wazuh 4.14 agent
+  hosts: wazuh
+  gather_facts: false
+  become: true
+  vars:
+    agent_conf: /var/ossec/etc/ossec.conf
+    fragment: /etc/iiot-security/wazuh/ossec.conf.fragment.xml
+    helper: "{{ playbook_dir }}/../files/local_profile.py"
+    operation: "{{ monitor_operation | default('apply') }}"
+  tasks:
+    - ansible.builtin.assert:
+        that:
+          - groups['all'] == ['localhost'] and ansible_connection == 'local'
+          - operation in ['apply', 'check', 'remove', 'activate']
+          - not ansible_check_mode
+    - name: Identify installed agent without reading credentials
+      ansible.builtin.stat:
+        path: "{{ agent_conf }}"
+        get_checksum: false
+      register: agent
+    - name: Explain pending package installation
+      ansible.builtin.debug:
+        msg: "Suricata ready. Wazuh profile staged only. Run bash stack.sh monitoring-install VERSION with your manager-compatible 4.14 package version."
+      when: not agent.stat.exists and operation == 'apply'
+    - ansible.builtin.meta: end_host
+      when: not agent.stat.exists and operation == 'apply'
+    - name: Require existing agent configuration and secure permissions
+      ansible.builtin.assert:
+        that:
+          - agent.stat.exists and agent.stat.isreg and not agent.stat.islnk
+          - agent.stat.uid == 0 and agent.stat.mode in ['0600','0640','0660']
+        fail_msg: Check the local Wazuh package and root-owned ossec.conf before proceeding.
+    - name: Confirm the local agent package is configured
+      ansible.builtin.command:
+        argv: [dpkg-query, --show, '--showformat=${Status} ${Version}', wazuh-agent]
+        expand_argument_vars: false
+      register: agent_package
+      failed_when: agent_package.rc != 0 or not agent_package.stdout.startswith('install ok installed 4.14.') and not agent_package.stdout.startswith('hold ok installed 4.14.')
+      changed_when: false
+      when: operation != 'remove'
+    - name: Check whether agent is already running
+      ansible.builtin.command: systemctl is-active wazuh-agent.service
+      changed_when: false
+      register: running
+      failed_when: running.stdout not in ['active','inactive','failed']
+    - name: Check enrollment key file metadata without opening the key
+      ansible.builtin.stat:
+        path: /var/ossec/etc/client.keys
+        get_checksum: false
+        get_mime: false
+      register: key
+    - name: Require enrollment before explicit activation
+      ansible.builtin.assert:
+        that: key.stat.exists and key.stat.isreg and key.stat.size > 0
+        fail_msg: Complete enrollment before activation. Local monitoring preparation does not need a manager.
+      when: operation == 'activate'
+    - name: Apply or check the local profile transaction
+      block:
+        - name: Prepare a private candidate on the agent filesystem
+          ansible.builtin.tempfile:
+            path: /var/ossec/etc
+            state: file
+            prefix: .iiot-candidate-
+          register: candidate
+          changed_when: false
+          when: operation != 'check'
+        - name: Preserve the original client settings and exclude duplicate collectors
+          ansible.builtin.command:
+            argv: >-
+              {{ ['/usr/bin/python3', helper, ('apply' if operation == 'activate' else operation),
+                  agent_conf, fragment] + ([candidate.path] if operation != 'check' else []) }}
+          changed_when: false
+          register: built
+        - name: Install only when different with a restorable local backup
+          ansible.builtin.copy:
+            src: "{{ candidate.path }}"
+            remote_src: true
+            dest: "{{ agent_conf }}"
+            owner: root
+            group: "{{ agent.stat.gid }}"
+            mode: "{{ agent.stat.mode }}"
+            backup: true
+          register: installed
+          when: built.stdout == 'changed'
+          diff: false
+          no_log: true
+        - name: Run installed agent parsers before any service change
+          ansible.builtin.command:
+            argv: ["/var/ossec/bin/{{ item }}", -t]
+          changed_when: false
+          no_log: true
+          loop: [wazuh-logcollector, wazuh-syscheckd, wazuh-modulesd]
+        - name: Confirm exactly one EVE JSON source
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/check_suricata_config.py", "{{ agent_conf }}", /var/log/iiot-suricata/eve.json]
+          register: eve
+          failed_when: eve.rc != 0 or eve.stdout != 'present'
+          changed_when: false
+          when: operation != 'remove'
+        - name: Reload an already active agent only on changes
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: restarted
+          when: running.stdout == 'active' and installed is changed
+        - name: Start an enrolled agent only on explicit request
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: started
+          when: operation == 'activate' and running.stdout != 'active'
+        - name: Require live logcollector with the EVE file open on a running agent
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/collector.py"]
+          register: collecting
+          retries: 10
+          delay: 2
+          until: collecting.rc == 0
+          changed_when: false
+          when: operation != 'remove' and (running.stdout == 'active' or operation == 'activate')
+        - name: Enable the verified agent at boot after explicit activation
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            enabled: true
+          when: operation == 'activate'
+      rescue:
+        - name: Return a previously stopped agent to its original state
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: stopped
+          when: operation == 'activate' and running.stdout != 'active'
+        - name: Restore original configuration on a failed change
+          ansible.builtin.copy:
+            src: "{{ installed.backup_file }}"
+            remote_src: true
+            dest: "{{ agent_conf }}"
+            owner: root
+            group: "{{ agent.stat.gid }}"
+            mode: "{{ agent.stat.mode }}"
+          when: installed.backup_file is defined
+          no_log: true
+          diff: false
+        - name: Restart the original profile if it was active
+          ansible.builtin.systemd_service:
+            name: wazuh-agent.service
+            state: restarted
+          when: installed.backup_file is defined and running.stdout == 'active'
+        - ansible.builtin.fail:
+            msg: "Local agent check failed at {{ ansible_failed_task.name }}. Inspect /var/ossec/logs/ossec.log locally."
+      always:
+        - name: Erase private candidate
+          ansible.builtin.file:
+            path: "{{ candidate.path }}"
+            state: absent
+          changed_when: false
+          when: candidate.path is defined
+    - name: Report local state separately from remote delivery
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Managed profile removed.' if operation == 'remove' else
+             ('Local EVE collection verified. Manager delivery untested.' if running.stdout == 'active' or operation == 'activate'
+             else 'Local agent profile validated. Agent inactive. Enroll separately then run bash stack.sh monitoring-activate.') }}

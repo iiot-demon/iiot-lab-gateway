@@ -1,0 +1,10 @@
+# Scenario 2, passive. TLS protects the application data. Match visible connections and cleartext only.
+alert tcp !$IIOT_MODBUS_CLIENTS any -> $IIOT_MODBUS_SERVERS [502,5020] (msg:"IIOT POLICY unexpected Modbus client connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200001; rev:2;)
+alert tcp !$IIOT_CLOUD_FORWARDER any -> $IIOT_CLOUD_BROKER 1884 (msg:"IIOT POLICY unexpected cloud MQTT connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200003; rev:2;)
+alert tcp !$IIOT_OT_PUBLISHERS any -> $IIOT_OT_BROKER 1883 (msg:"IIOT POLICY unexpected OT MQTT connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200004; rev:2;)
+alert modbus any any -> $IIOT_MODBUS_SERVERS [502,5020] (msg:"IIOT S2 cleartext Modbus on protected link"; flow:established,to_server; threshold:type limit, track by_src, count 3, seconds 60; sid:4200010; rev:1;)
+alert tcp any any -> [$IIOT_OT_BROKER,$IIOT_CLOUD_BROKER] [1883,1884] (msg:"IIOT S2 cleartext MQTT CONNECT on protected link"; flow:established,to_server; content:"|10|"; depth:1; content:"|00 04|MQTT"; distance:1; within:9; threshold:type limit, track by_src, count 3, seconds 60; sid:4200011; rev:1;)
+alert tcp [172.30.20.0/24,172.30.30.0/24,172.30.88.0/24] any -> 172.30.99.0/24 any (msg:"IIOT S2 direct OT to cloud connection"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200012; rev:1;)
+alert tcp $IIOT_OT_PUBLISHERS any -> $IIOT_OT_BROKER !1883 (msg:"IIOT S2 publisher outside approved broker port"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200013; rev:1;)
+alert tcp $IIOT_OT_PUBLISHERS any -> !$IIOT_OT_BROKER any (msg:"IIOT S2 publisher TLS ClientHello to unexpected destination"; flow:established,to_server; content:"|16 03|"; depth:2; content:"|01|"; offset:5; depth:1; threshold:type limit, track by_src, count 5, seconds 60; sid:4200014; rev:1;)
+alert tcp $IIOT_WRITE_CONTROLLER any -> $IIOT_MODBUS_SERVERS !5020 (msg:"IIOT S2 controller outside approved field port"; flags:S; threshold:type limit, track by_src, count 5, seconds 60; sid:4200015; rev:1;)

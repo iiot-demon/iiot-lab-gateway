@@ -1,0 +1,17 @@
+[Unit]
+Description=IIoT container runtime policy check
+After=docker.service
+ConditionPathExists=/run/docker.sock
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+ExecStart=/usr/bin/python3 /etc/{{ iiot_monitor_name }}/runtime.py monitor /etc/{{ iiot_monitor_name }}/policy.json
+SyslogIdentifier={{ iiot_monitor_name }}
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+TimeoutStartSec=45

@@ -109,3 +109,10 @@ References: [Wazuh SCA](https://documentation.wazuh.com/current/user-manual/capa
 [Syscollector](https://documentation.wazuh.com/current/user-manual/capabilities/system-inventory/index.html),
 [Docker monitoring](https://documentation.wazuh.com/current/user-manual/capabilities/container-security/monitoring-docker.html),
 [localfile](https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/localfile.html).
+
+To stage collection of gateway container compliance failures from the host
+journal, run `ansible-playbook playbooks/up.yaml -K -e wazuh_collect_container_policy=true`
+after enabling the [container hardening timer](../hardening/README.md). Review
+and merge the staged localfile section into the existing agent configuration.
+Use the manager's custom rules to turn the IIOT_CONTAINER_POLICY prefix into
+an alert. This does not enroll the agent or grant Docker socket access.

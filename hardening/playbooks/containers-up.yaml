@@ -1,0 +1,25 @@
+---
+- name: Scenario 2 container hardening
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../containers/vars.yml]
+  environment: "{{ iiot_env }}"
+  tasks:
+    - ansible.builtin.import_tasks: ../containers/preflight.yaml
+    - ansible.builtin.import_tasks: ../containers/stage.yaml
+    - name: Start hardened containers with the staged credential generation
+      ansible.builtin.command:
+        argv: "{{ iiot_compose + ['up', '-d'] + ['--build', '--wait', '--wait-timeout', '180'] + (['--force-recreate'] if (iiot_stage.stdout | from_json).changed else []) }}"
+      environment:
+        IIOT_RUNTIME_GENERATION: "{{ (iiot_stage.stdout | from_json).generation }}"
+      changed_when: true
+      no_log: true
+    - name: Probe all four Modbus endpoints using the restricted collector
+      tags: [live-ot]
+      ansible.builtin.command:
+        argv: "{{ iiot_compose + ['exec', '-T', 'modbus-collector', 'python', 'modbus_collector.py', '--probe'] }}"
+      changed_when: false
+    - ansible.builtin.import_tasks: ../containers/verify.yaml
+    - ansible.builtin.import_tasks: ../containers/monitor.yaml

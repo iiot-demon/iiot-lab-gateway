@@ -130,3 +130,57 @@ CI syntax-checks all public and recovery playbooks, renders actual Ansible
 templates, exercises validation guards, checks real nftables/sshd/sudo
 syntax and tests allowed/blocked TCP and DNAT flows in private network
 namespaces. A live test on a healthy Pi is still mandatory.
+
+## Scenario 2 container hardening
+
+Container deployment is included in the existing secure lifecycle. To run it
+directly, use the same local user/daemon and private PKI bundle as the secure
+launcher. Prepare network and PKI first. Requires Ansible Core, Docker Compose
+v2, and the same existing workload dependencies. Use Debian/Pi cgroup v2.
+
+
+On the Pi, in the gateway checkout:
+
+    sudo env IIOT_PKI_DIR="$HOME/.local/share/iiot-pki/gateway" ansible-playbook -i localhost, -c local hardening/playbooks/containers-up.yaml
+    sudo env IIOT_PKI_DIR="$HOME/.local/share/iiot-pki/gateway" ansible-playbook -i localhost, -c local hardening/playbooks/containers-verify.yaml
+
+These playbooks complement the transactional Pi host-hardening playbooks. They
+are separate because they require live Scenario 2 networking and certificates.
+Broker runs as the image's mosquitto UID 1883, collector and forwarder as
+distinct UIDs 21101/21102. The normal probe checks real Modbus connectivity.
+
+
+Every long-running secure container drops all Linux capabilities, uses
+no-new-privileges, a read-only root filesystem, a bounded noexec /tmp and
+bounded Docker logs. Docker's default seccomp and (where supported)
+docker-default AppArmor profiles remain in force. The verifier checks actual
+PID 1 security flags and cgroup v2 limits, in addition to Compose and Docker
+inspect. No new custom seccomp/AppArmor profiles, privileged application
+containers or Docker socket mounts are required. Broker and Node-RED data
+volumes remain writable as required by those services.
+
+The source PKI bundle remains private and unchanged. Ansible makes copies
+under its private .container-runtime directory, with per-service paths and
+0400 files owned by that service's container UID. It uses a short-lived,
+networkless Python helper with only CHOWN and DAC_OVERRIDE for correct UID
+translation under either rootful or rootless Docker. No keys are passed in
+environment variables or exposed to other workloads. Changed credential
+generations recreate their consumers. Stop the secure stack before removing
+or replacing the bundle; the down command preserves named volumes and PKI.
+Do not recursively chmod/chown the bundle to make startup work.
+
+
+The up playbook also installs the root-owned iiot-gateway-containers.timer.
+Every two minutes it checks the expected containers, configured runtime policy,
+and whether they are running, restarting, OOM-killed or unhealthy. Failures are
+reported to the host journal with IIOT_CONTAINER_POLICY. This is lightweight
+detection; no automatic kill or restart action is performed by the monitor.
+Use:
+
+    sudo journalctl -u iiot-gateway-containers.service -n 50 --no-pager
+    sudo systemctl start iiot-gateway-containers.service
+
+The secure lifecycle down stops the timer after stopping containers. If taking
+the stack down manually, disable the timer first. Never mount the Docker socket
+in an application container. The periodic monitor is host-side only.
+

@@ -18,6 +18,14 @@ The independent service is `iiot-suricata.service`. It rechecks its mirror
 ports at boot. An already active/enabled stock Suricata service is not taken
 over. The playbook will install the distribution package if necessary.
 
+Scenario 1 can restart with the IDS running. Gateway overlay startup and
+verification check the installed mirror configuration, ownership and live
+capture interfaces before accepting an extra port. The OT bridge accepts
+only `iiot-ids-ot` and the cloud bridge accepts only `iiot-ids-cloud` alongside
+their respective tunnels. To check just these attachments on the Pi, run
+`ansible-playbook -i ovs-host/host.ini ovs-host/playbooks/verify.yaml --tags inspect -K`.
+Remove the IDS with its down playbook before tearing down the bridges.
+
 ## Deploy and check
 
 Run on the Raspberry Pi, from the gateway checkout (not the parent repo):

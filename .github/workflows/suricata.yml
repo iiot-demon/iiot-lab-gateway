@@ -48,6 +48,28 @@ jobs:
           python -c "import json; d=json.load(open('/tmp/ids-counters.json')); assert any(x['bridge']=='br-sim' and x['rx_packets'] > 0 for x in d['capture']), d"
           ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml
           sudo python3 /etc/iiot-suricata/mirrors.py up /etc/iiot-suricata/settings.json | python -c "import json,sys; assert not json.load(sys.stdin)['changed']"
+      - name: Exercise gateway bridge inspection with live IDS mirrors
+        run: |
+          inspect_bridges() {
+            ansible-playbook -i ovs-host/host.ini ovs-host/playbooks/verify.yaml --tags inspect
+          }
+          # The test veth is unrelated to the gateway. It must block inspection.
+          set -o pipefail
+          if inspect_bridges 2>&1 | tee /tmp/extra-port.log; then exit 1; fi
+          grep -E 'Unexpected ports on br-sim besides vxlan0: .*iiot-ci-host' /tmp/extra-port.log
+          sudo ovs-vsctl del-port br-sim iiot-ci-host
+          trap 'sudo ovs-vsctl --may-exist add-port br-sim iiot-ci-host' EXIT
+          sudo ovs-vsctl add-port br-sim vxlan0 -- set Interface vxlan0 type=vxlan options:remote_ip=192.0.2.3 options:key=100
+          sudo ovs-vsctl add-port br-cloud vxlan1 -- set Interface vxlan1 type=vxlan options:remote_ip=192.0.2.3 options:key=200
+          inspect_bridges
+          # Matching names alone must never pass the ownership check.
+          sudo ovs-vsctl set Port iiot-ids-cloud external_ids:iiot-owner=foreign
+          rc=0
+          inspect_bridges 2>&1 | tee /tmp/foreign-port.log || rc=$?
+          sudo ovs-vsctl set Port iiot-ids-cloud external_ids:iiot-owner=iiot-suricata
+          test "$rc" -ne 0
+          grep -F 'Foreign object collision: iiot-ids-cloud' /tmp/foreign-port.log
+          ansible-playbook -i suricata/host.ini suricata/playbooks/verify.yaml
       - name: Verify actual Suricata signatures using offline PCAP only
         run: |
           python suricata/tests/offline_pcap.py generate /tmp/iiot-ids.pcap

@@ -8,13 +8,18 @@
   tasks:
     - name: Inspect owned bridge
       ansible.builtin.import_tasks: ../tasks/inspect.yaml
+      tags: [inspect]
+      vars:
+        ovs_capture_port: iiot-ids-ot
 
     - name: Verify VXLAN
       ansible.builtin.import_tasks: ../tasks/verify.yaml
 
     - name: Verify cloud bridge ownership
-      ansible.builtin.include_tasks: ../tasks/inspect.yaml
+      ansible.builtin.import_tasks: ../tasks/inspect.yaml
+      tags: [inspect]
       vars:
+        ovs_capture_port: iiot-ids-cloud
         bridge_name: "{{ cloud_bridge }}"
         tunnel_name: "{{ cloud_tunnel }}"
         tunnel_key: "{{ cloud_key }}"

@@ -42,9 +42,12 @@
       ansible.builtin.import_tasks: ../tasks/guard-up.yaml
     - name: Configure OT overlay
       ansible.builtin.include_tasks: ../tasks/up-overlay.yaml
+      vars:
+        ovs_capture_port: iiot-ids-ot
     - name: Configure cloud overlay
       ansible.builtin.include_tasks: ../tasks/up-overlay.yaml
       vars:
+        ovs_capture_port: iiot-ids-cloud
         bridge_name: "{{ cloud_bridge }}"
         tunnel_name: "{{ cloud_tunnel }}"
         tunnel_key: "{{ cloud_key }}"

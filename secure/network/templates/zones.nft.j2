@@ -6,7 +6,7 @@ table inet iiot_s2 {
   set publishers { type ipv4_addr; elements = { 172.30.30.50, 172.30.30.51, 172.30.30.52 }; }
   set lab_links { type ifname; elements = { "br-sim", "br-cloud", "iiot-ctrl20", "iiot-iot30" }; }
   chain denied {
-    limit rate 6/minute burst 10 packets log prefix "IIOT_DENY " level warning
+    limit rate 6/minute burst 10 packets log prefix "IIOT_DENY "
     drop
   }
   chain ingress {

@@ -1,0 +1,40 @@
+---
+- name: Install an explicitly selected agent from an already configured Wazuh APT repository
+  hosts: wazuh
+  gather_facts: false
+  become: true
+  tasks:
+    - ansible.builtin.assert:
+        that:
+          - groups['all'] == ['localhost'] and ansible_connection == 'local'
+          - wazuh_package_version | default('') is match('^4[.]14[.][0-9]+-[0-9]+$')
+    - name: Inspect any existing installation
+      ansible.builtin.stat:
+        path: /var/ossec
+      register: ossec
+    - name: Refuse to take over an existing agent or manager
+      ansible.builtin.assert:
+        that: not ossec.stat.exists
+        fail_msg: Existing /var/ossec found. Use monitoring for an installed agent.
+    - name: Refresh configured signed APT repositories
+      ansible.builtin.apt:
+        update_cache: true
+    - name: Confirm the requested release is offered by the Wazuh repository
+      ansible.builtin.command: apt-cache madison wazuh-agent
+      register: versions
+      changed_when: false
+      failed_when: >-
+        versions.rc != 0 or
+        versions.stdout_lines | select('search', 'https://packages[.]wazuh[.]com/4[.]x/apt/? ')
+        | select('search', ' ' + (wazuh_package_version | regex_escape) + ' ') | list | length == 0
+    - name: Install without automatic service startup or enrollment
+      ansible.builtin.apt:
+        name: "wazuh-agent={{ wazuh_package_version }}"
+        state: present
+        policy_rc_d: 101
+        allow_unauthenticated: false
+    - ansible.builtin.systemd_service:
+        name: wazuh-agent.service
+        state: stopped
+        enabled: false
+        daemon_reload: true

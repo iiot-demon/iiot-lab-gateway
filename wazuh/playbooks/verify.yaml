@@ -22,6 +22,7 @@
              '--suricata-path', wazuh_suricata_eve_path] +
             (['--suricata'] if wazuh_collect_suricata | bool else []) +
             (['--nftables'] if wazuh_collect_nftables | bool else []) +
+            (['--container-policy'] if wazuh_collect_container_policy | bool else []) +
             (['--docker'] if wazuh_collect_docker_events | bool else []) +
             (['--secure-mqtt'] if wazuh_secure_mqtt_conf else [])
           }}

@@ -26,7 +26,11 @@ def verify(args):
     assert (args.suricata_path in files) == args.suricata
     assert (xml.find("wodle[@name='docker-listener']") is not None) == args.docker
     prefix_filters = [x.text for x in xml.findall("localfile/filter") if x.get("field") == "MESSAGE"]
-    assert bool(prefix_filters) == args.nftables
+    assert any(x.startswith("^IIOT_CONTAINER_POLICY:") for x in prefix_filters) == args.container_policy
+    assert any(x.endswith("([ :]|$)") for x in prefix_filters) == args.nftables
+    if args.suricata:
+        assert files.count(args.suricata_path) == 1
+        assert xml.find("localfile[location='%s']/log_format" % args.suricata_path).text == "json"
     policy = yaml.safe_load((root / "iiot-sca.yml").read_text())
     assert policy["policy"]["id"] == "iiot-gateway"
     checks = policy["checks"]
@@ -46,6 +50,6 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=pathlib.Path)
     parser.add_argument("--iiot-log", required=True)
     parser.add_argument("--suricata-path", default="/var/log/iiot-suricata/eve.json")
-    for option in ("suricata", "nftables", "docker", "secure-mqtt"):
+    for option in ("suricata", "nftables", "docker", "secure-mqtt", "container-policy"):
         parser.add_argument(f"--{option}", action="store_true")
     verify(parser.parse_args())

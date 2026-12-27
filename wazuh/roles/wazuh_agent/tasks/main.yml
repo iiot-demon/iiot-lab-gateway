@@ -42,6 +42,8 @@
           '/etc/nftables.conf', '/etc/audit/rules.d',
           '/etc/iiot-cloud-guard.nft',
           wazuh_checkout_root + '/compose.yaml',
+          wazuh_checkout_root + '/compose.secure.yaml',
+          '/etc/iiot-s2.nft', '/etc/iiot-gateway-containers',
           wazuh_checkout_root + '/config/devices.yaml',
           wazuh_checkout_root + '/mosquitto'] +
          ([wazuh_secure_mqtt_conf] if wazuh_secure_mqtt_conf else []) +

@@ -37,3 +37,25 @@ jobs:
           args=(-e '{"wazuh_stage_dir":"/tmp/iiot-wazuh-ci/optional","wazuh_collect_suricata":true,"wazuh_collect_nftables":true,"wazuh_collect_docker_events":true,"wazuh_secure_mqtt_conf":"/tmp/example-gateway/mosquitto/secure.conf"}')
           ansible-playbook playbooks/up.yaml "${args[@]}"
           ansible-playbook playbooks/verify.yaml "${args[@]}"
+      - name: Check the combined local gateway playbooks
+        run: |
+          cd ..
+          ANSIBLE_ROLES_PATH="$PWD/wazuh/roles" ansible-playbook -i suricata/host.ini -i wazuh/host.ini --syntax-check suricata/playbooks/up.yaml wazuh/playbooks/install.yaml wazuh/playbooks/up.yaml wazuh/playbooks/verify.yaml wazuh/playbooks/agent.yaml
+      - name: Test a real stopped Wazuh 4.14 package without a manager
+        run: |
+          set -euo pipefail
+          curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH | sudo gpg --dearmor -o /usr/share/keyrings/wazuh.gpg
+          echo 'deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main' | sudo tee /etc/apt/sources.list.d/wazuh.list
+          sudo apt-get update -qq
+          version=$(apt-cache madison wazuh-agent | awk '$3 ~ /^4\.14\./ && !v { v=$3 } END {print v}')
+          test -n "$version"
+          ansible-playbook playbooks/install.yaml -e "wazuh_package_version=$version"
+          sudo cp /var/ossec/etc/ossec.conf /tmp/before-iiot.conf
+          args=(-e '{"wazuh_collect_suricata":true,"wazuh_collect_container_policy":true,"wazuh_collect_nftables":true}')
+          ansible-playbook playbooks/up.yaml playbooks/verify.yaml playbooks/agent.yaml "${args[@]}"
+          ansible-playbook playbooks/agent.yaml -e monitor_operation=check
+          ansible-playbook playbooks/agent.yaml | tee /tmp/agent-rerun.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' /tmp/agent-rerun.log
+          ansible-playbook playbooks/agent.yaml -e monitor_operation=remove
+          sudo cmp /tmp/before-iiot.conf /var/ossec/etc/ossec.conf
+          test "$(systemctl is-active wazuh-agent.service)" = inactive

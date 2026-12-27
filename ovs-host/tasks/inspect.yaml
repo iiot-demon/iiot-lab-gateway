@@ -26,7 +26,34 @@
   changed_when: false
   when: ovs_bridge.rc == 0
 
-- name: Refuse unexpected ports on this bridge
-  ansible.builtin.assert:
-    that: ovs_ports.stdout_lines | difference([tunnel_name]) | length == 0
-  when: ovs_bridge.rc == 0
+# Teardown deliberately supplies no capture port. Never delete an attached mirror.
+- name: Validate extra bridge ports before changing the overlay
+  when:
+    - ovs_bridge.rc == 0
+    - ovs_extra_ports | length > 0
+  vars:
+    ovs_extra_ports: "{{ ovs_ports.stdout_lines | difference([tunnel_name]) }}"
+  block:
+    - name: Refuse unexpected ports on this bridge
+      ansible.builtin.assert:
+        that:
+          - ovs_capture_port is defined
+          - ovs_extra_ports == [ovs_capture_port]
+        fail_msg: >-
+          Unexpected ports on {{ bridge_name }} besides {{ tunnel_name }}:
+          {{ ovs_extra_ports | join(', ') }}. Check ownership before proceeding.
+
+    - name: Verify Suricata mirror ownership, output attachment and capture interfaces
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /etc/iiot-suricata/mirrors.py, verify, /etc/iiot-suricata/settings.json]
+      register: ovs_verified_ids
+      changed_when: false
+      check_mode: false
+
+    - name: Require this exact bridge and port in the verified capture list
+      ansible.builtin.assert:
+        that: >-
+          (ovs_verified_ids.stdout | from_json).capture
+          | selectattr('bridge', 'equalto', bridge_name)
+          | map(attribute='interface') | list == [ovs_capture_port]
+        fail_msg: "Unverified Suricata output {{ ovs_capture_port }} on {{ bridge_name }}."

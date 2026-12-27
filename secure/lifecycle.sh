@@ -12,6 +12,7 @@ compose=(docker compose --project-directory "$root" -f "$root/compose.secure.yam
 preflight() {
   : "${IIOT_PKI_DIR:?Set the absolute private gateway certificate bundle path}"
   python3 "$root/secure/check-pki.py" gateway-broker gateway-health gateway-collector gateway-modbus gateway-forwarder-source gateway-forwarder-target
+  systemctl is-active --quiet iiot-s2.service iiot-s2-links.service
   for ip in 172.30.88.1/24 172.30.99.1/24; do
     ip -4 -o addr show | grep -Fq " $ip " || { echo "Missing overlay address: $ip" >&2; return 1; }
   done
@@ -20,8 +21,7 @@ preflight() {
 }
 case "${1:-}" in
   preflight) preflight ;;
-  up) preflight; "${compose[@]}" up -d --build --wait --wait-timeout 120; "${compose[@]}" exec -T modbus-collector python modbus_collector.py --probe ;;
-  verify) preflight; "${compose[@]}" ps; "${compose[@]}" exec -T modbus-collector python modbus_collector.py --probe ;;
-  down) : "${IIOT_PKI_DIR:?Set bundle path}"; "${compose[@]}" down ;;
+  up|verify) exec ansible-playbook -i localhost, -c local "$root/hardening/playbooks/containers-$1.yaml" ;;
+  down) : "${IIOT_PKI_DIR:?Set bundle path}"; "${compose[@]}" down; if systemctl cat iiot-gateway-containers.timer >/dev/null 2>&1; then systemctl disable --now iiot-gateway-containers.timer; fi ;;
   *) echo "Usage: sudo env IIOT_PKI_DIR=/absolute/path bash secure/lifecycle.sh preflight|up|verify|down"; exit 2 ;;
 esac

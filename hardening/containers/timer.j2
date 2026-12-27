@@ -1,0 +1,11 @@
+[Unit]
+Description=Check IIoT container policy every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit={{ iiot_monitor_name }}.service
+
+[Install]
+WantedBy=timers.target

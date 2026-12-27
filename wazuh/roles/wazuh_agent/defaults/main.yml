@@ -19,3 +19,7 @@ wazuh_secure_mqtt_conf: ""
 wazuh_syscollector_interval: 1h
 wazuh_fim_frequency: 43200
 wazuh_sca_interval: 12h
+
+
+# Host-side container compliance errors, without giving Wazuh Docker API access.
+wazuh_collect_container_policy: false

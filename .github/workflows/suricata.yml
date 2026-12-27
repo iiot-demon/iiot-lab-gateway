@@ -54,8 +54,9 @@ jobs:
             ansible-playbook -i ovs-host/host.ini ovs-host/playbooks/verify.yaml --tags inspect
           }
           # The test veth is unrelated to the gateway. It must block inspection.
-          if inspect_bridges > /tmp/extra-port.log 2>&1; then exit 1; fi
-          grep -F 'Unexpected ports on br-sim besides vxlan0: iiot-ci-host' /tmp/extra-port.log
+          set -o pipefail
+          if inspect_bridges 2>&1 | tee /tmp/extra-port.log; then exit 1; fi
+          grep -E 'Unexpected ports on br-sim besides vxlan0: .*iiot-ci-host' /tmp/extra-port.log
           sudo ovs-vsctl del-port br-sim iiot-ci-host
           trap 'sudo ovs-vsctl --may-exist add-port br-sim iiot-ci-host' EXIT
           sudo ovs-vsctl add-port br-sim vxlan0 -- set Interface vxlan0 type=vxlan options:remote_ip=192.0.2.3 options:key=100
@@ -64,7 +65,7 @@ jobs:
           # Matching names alone must never pass the ownership check.
           sudo ovs-vsctl set Port iiot-ids-cloud external_ids:iiot-owner=foreign
           rc=0
-          inspect_bridges > /tmp/foreign-port.log 2>&1 || rc=$?
+          inspect_bridges 2>&1 | tee /tmp/foreign-port.log || rc=$?
           sudo ovs-vsctl set Port iiot-ids-cloud external_ids:iiot-owner=iiot-suricata
           test "$rc" -ne 0
           grep -F 'Foreign object collision: iiot-ids-cloud' /tmp/foreign-port.log

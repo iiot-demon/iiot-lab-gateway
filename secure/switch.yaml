@@ -1,0 +1,16 @@
+- name: Detach any existing secure gateway before network maintenance
+  hosts: raspberry
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Check for a previous secure deployment
+      ansible.builtin.command: docker -H unix:///var/run/docker.sock ps -aq --filter label=com.docker.compose.project=iiot-gateway-s2
+      register: existing_gateway
+      changed_when: false
+    - name: Stop the secure gateway while retaining volumes
+      ansible.builtin.command: bash secure/lifecycle.sh down
+      args:
+        chdir: "{{ inventory_dir }}/.."
+      environment:
+        IIOT_PKI_DIR: "{{ lookup('env','HOME') }}/.local/share/iiot-pki/gateway"
+      when: existing_gateway.stdout != ''

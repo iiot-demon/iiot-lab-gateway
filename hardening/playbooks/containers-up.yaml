@@ -15,7 +15,6 @@
       environment:
         IIOT_RUNTIME_GENERATION: "{{ (iiot_stage.stdout | from_json).generation }}"
       changed_when: true
-      no_log: true
     - name: Probe all four Modbus endpoints using the restricted collector
       tags: [live-ot]
       ansible.builtin.command:

@@ -5,6 +5,8 @@
 
 - ansible.builtin.import_tasks: ownership.yaml
 
+- ansible.builtin.import_tasks: policy-check.yaml
+
 - name: Validate policy before installing
   ansible.builtin.template:
     src: "{{ network_templates }}/zones.nft.j2"

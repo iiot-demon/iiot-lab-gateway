@@ -1,0 +1,39 @@
+---
+# nft --check only. Never trial-install a policy over the management link.
+- name: Probe native bridge metadata and connection tracking
+  ansible.builtin.command:
+    argv: [/usr/sbin/nft, -c, -f, "-"]
+    stdin: |
+      table bridge iiot_s2_probe_{{ 999999999 | random }} {
+        chain probe {
+          type filter hook forward priority -10; policy accept;
+          meta ibrname != "br-iiot-s2" return
+          ct state established,related accept
+        }
+      }
+  environment:
+    LC_ALL: C
+  register: native_bridge
+  failed_when: >-
+    native_bridge.rc != 0 and
+    'Operation not supported' not in native_bridge.stderr and
+    'Protocol error' not in native_bridge.stderr
+  changed_when: false
+  check_mode: false
+
+- name: Select the Pi DMZ filtering path
+  ansible.builtin.set_fact:
+    pi_bridge_compat: "{{ native_bridge.rc != 0 }}"
+
+- name: Require existing bridge IP hooks on kernels without native bridge expressions
+  ansible.builtin.command: sysctl -n net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables
+  changed_when: false
+  check_mode: false
+  when: pi_bridge_compat
+
+- name: Validate the complete Pi policy without installing it
+  ansible.builtin.command:
+    argv: [/usr/sbin/nft, -c, -f, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', network_templates + '/zones.nft.j2') }}"
+  changed_when: false
+  check_mode: false

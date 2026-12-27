@@ -15,6 +15,23 @@ the Pi PKI bundle, stops the prior gateway apps and dedicated phone AP,
 applies the local VLAN policy, then verifies encrypted traffic. It preserves
 named volumes and does not change host hardening, Wazuh or IDS configuration.
 Use the Wi-Fi SSH address or console if the Ethernet profile must change.
+
+Secure preparation tests the complete nftables policy with `nft -c` before
+stopping Scenario 1. It prefers native bridge filtering. If the kernel
+rejects bridge metadata or bridge connection tracking, the Pi uses
+`br_netfilter` and stateful inet rules for IP traffic switched inside the
+DMZ. This requires the bridge IP hooks to be available (on a dedicated Pi,
+load the module with `sudo modprobe br_netfilter` if missing). The link unit
+enables both hooks on `br-iiot-s2` and verification checks both. The plays
+do not write global bridge sysctls. Only the collector and forwarder may
+open MQTT connections to the broker. The compatibility path filters IP
+traffic, not arbitrary Ethernet frames. Keep the DMZ dedicated to the
+three hardened containers with all Linux capabilities dropped.
+
+To run the secure prerequisite checks without stopping applications:
+
+    bash stack.sh prepare secure
+
 For local network maintenance after stopping workloads:
 
     net=(-i raspberry-host/host.ini -i ovs-host/host.ini)

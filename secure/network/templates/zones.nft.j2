@@ -19,6 +19,12 @@ table inet iiot_s2 {
   }
   chain transit {
     type filter hook forward priority -15; policy accept;
+{% if pi_bridge_compat | default(false) %}
+    # br_netfilter passes switched IP traffic through inet with both devices set to the bridge.
+    iifname "br-iiot-s2" oifname "br-iiot-s2" ip saddr { 172.30.40.11, 172.30.40.12 } ip daddr 172.30.40.10 tcp dport 1883 counter accept
+    iifname "br-iiot-s2" oifname "br-iiot-s2" ip saddr 172.30.40.10 ip daddr { 172.30.40.11, 172.30.40.12 } tcp sport 1883 ct state established counter accept
+    iifname "br-iiot-s2" oifname "br-iiot-s2" counter drop
+{% endif %}
     iifname "iiot-ctrl20" oifname "br-sim" ip saddr 172.30.20.40 ip daddr @field_devices tcp dport 5020 counter accept
     iifname "br-sim" oifname "iiot-ctrl20" ip saddr @field_devices ip daddr 172.30.20.40 tcp sport 5020 ct state established counter accept
     iifname @lab_links oifname @lab_links counter drop
@@ -43,6 +49,7 @@ table inet iiot_s2 {
 # Filter switched frames on the local Docker bridge as well as routed packets.
 table bridge iiot_s2_l2
 flush table bridge iiot_s2_l2
+{% if not (pi_bridge_compat | default(false)) %}
 table bridge iiot_s2_l2 {
   chain switched {
     type filter hook forward priority -10; policy accept;
@@ -53,3 +60,4 @@ table bridge iiot_s2_l2 {
     counter drop
   }
 }
+{% endif %}

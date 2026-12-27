@@ -9,6 +9,9 @@ PartOf=docker.service openvswitch-switch.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/ip link set dev {{ local_bridge }} type bridge vlan_default_pvid {{ local_pvid }} vlan_filtering 1
+{% if pi_bridge_compat %}
+ExecStart=/usr/sbin/ip link set dev {{ local_bridge }} type bridge nf_call_iptables 1 nf_call_ip6tables 1
+{% endif %}
 {% for link in router_ports %}
 ExecStart=/usr/sbin/ip link set dev {{ link.port }} mtu 1446 up
 ExecStart=/usr/sbin/ip address replace {{ link.address }} dev {{ link.port }}

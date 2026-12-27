@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Insert removable monitoring elements without rewriting agent identity or credentials."""
 import argparse
+import hashlib
 import pathlib
 import re
 import sys
@@ -9,11 +10,17 @@ from xml.parsers import expat
 
 BEGIN = b"<!-- BEGIN IIOT GATEWAY V1 -->"
 END = b"<!-- END IIOT GATEWAY V1 -->"
-MANAGED = re.compile(re.escape(BEGIN) + b".*?" + re.escape(END), re.S)
+MANAGED = re.compile(re.escape(BEGIN) + rb"<!-- ([0-9a-f]{64}) -->(.*?)" + re.escape(END), re.S)
+
+
+def unmanaged(match):
+    if hashlib.sha256(match[2]).hexdigest().encode() != match[1]:
+        raise ValueError("Manual edits inside a managed block")
+    return b""
 
 
 def original(data):
-    clean, n = MANAGED.subn(b"", data)
+    clean, n = MANAGED.subn(unmanaged, data)
     if n != data.count(BEGIN) or n != data.count(END):
         raise ValueError("Invalid managed markers")
     return clean
@@ -123,7 +130,9 @@ def render(data, fragment):
         else:
             raise ValueError("Unexpected section")
     for pos, items in sorted(insertions.items(), reverse=True):
-        base = base[:pos] + BEGIN + b"\n" + b"\n".join(items) + b"\n" + END + base[pos:]
+        content = b"\n" + b"\n".join(items) + b"\n"
+        marker = b"<!-- " + hashlib.sha256(content).hexdigest().encode() + b" -->"
+        base = base[:pos] + BEGIN + marker + content + END + base[pos:]
     parse(base)
     return base
 

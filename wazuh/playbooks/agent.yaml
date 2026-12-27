@@ -31,6 +31,14 @@
           - agent.stat.exists and agent.stat.isreg and not agent.stat.islnk
           - agent.stat.uid == 0 and agent.stat.mode in ['0600','0640','0660']
         fail_msg: Check the local Wazuh package and root-owned ossec.conf before proceeding.
+    - name: Confirm the local agent package is configured
+      ansible.builtin.command:
+        argv: [dpkg-query, --show, '--showformat=${Status} ${Version}', wazuh-agent]
+        expand_argument_vars: false
+      register: agent_package
+      failed_when: agent_package.rc != 0 or not agent_package.stdout.startswith('install ok installed 4.14.') and not agent_package.stdout.startswith('hold ok installed 4.14.')
+      changed_when: false
+      when: operation != 'remove'
     - name: Check whether agent is already running
       ansible.builtin.command: systemctl is-active wazuh-agent.service
       changed_when: false

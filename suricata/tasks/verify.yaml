@@ -42,3 +42,18 @@
   ansible.builtin.command:
     argv: [/usr/bin/suricata, -T, -c, "{{ suricata_config_dir }}/suricata.yaml"]
   changed_when: false
+- name: Regenerate expected alert-only configuration in memory
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, "{{ playbook_dir }}/../files/render_config.py", /etc/suricata/suricata.yaml, "{{ suricata_config_dir }}/settings.json", "{{ suricata_config_dir }}", "{{ suricata_log_dir }}"]
+  changed_when: false
+  register: expected_yaml
+  no_log: true
+- name: Check the installed YAML digest
+  ansible.builtin.stat:
+    path: "{{ suricata_config_dir }}/suricata.yaml"
+    checksum_algorithm: sha256
+  register: live_yaml
+- name: Reject drift in the passive configuration or EVE privacy settings
+  ansible.builtin.assert:
+    that: live_yaml.stat.isreg and live_yaml.stat.checksum == ((expected_yaml.stdout + '\n') | hash('sha256'))
+    fail_msg: Installed gateway IDS configuration differs from the expected profile. Rerun monitoring.

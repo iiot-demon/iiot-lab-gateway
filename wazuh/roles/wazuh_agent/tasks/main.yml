@@ -94,4 +94,4 @@
     msg: >-
       Prepared Raspberry Pi gateway monitoring at {{ wazuh_stage_dir }}.
       No Wazuh package, agent configuration, active audit rules, firewall,
-      or remote enrollment was changed. Review and activate after Cloud provisioning.
+      or remote enrollment was changed. This stage only renders inputs for the separate local agent play.

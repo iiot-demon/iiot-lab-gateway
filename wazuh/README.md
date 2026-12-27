@@ -1,118 +1,85 @@
-# Raspberry Pi endpoint security monitoring — Wazuh (preparation)
+# Gateway monitoring with Wazuh 4.14
 
-This Pi-local Ansible role prepares monitoring artifacts on the Raspberry Pi
-**host**, not in the gateway containers or on Debian. It is independent of the
-insecure launcher and follows the other gateway layers. The manager/indexer/dashboard
-will be provided by Wazuh Cloud later; no local server is deployed.
+Run on the Raspberry Pi from the root of `~/iiot-lab-gateway`. The two
+gateway-owned OVS bridges must already exist. These playbooks have no
+manager address, enrollment password or cloud credentials.
 
-## Stage configuration
-
-Requirements: Ansible Core and sudo on Raspberry Pi OS (Debian family).
-Run from the existing independent gateway checkout **on the Pi**:
+## Before enrollment
 
 ```bash
-cd ~/iiot-lab-gateway/wazuh
-ansible-playbook playbooks/up.yaml -K
-ansible-playbook playbooks/verify.yaml -K
+bash stack.sh monitoring
 ```
 
-The inventory targets localhost only; it is not a distributed playbook.
-The role derives the checkout path automatically, so gateway security events
-are collected from that checkout instead of a hardcoded /opt path.
-The verify playbook checks the staged artifacts only, not a live agent.
-There is no down playbook because no service, network or active policy is started.
+The command starts or updates passive Suricata, checks its mirrors and EVE
+file, renders the local monitoring profile, and applies it to an existing
+agent. An inactive agent stays inactive. An already running agent restarts
+only when the XML changes. Plan for a short monitoring interruption.
+If the agent is absent the command reports staged-only status.
 
-The playbook is idempotent and only writes the following root-owned artifacts under
-`/etc/iiot-security/wazuh/` (override `wazuh_stage_dir` for testing):
+For a new installation use an already configured, signed Wazuh APT
+repository. Select a 4.14 agent version compatible with your manager.
+The following example assumes the manager runs 4.14.12.
 
-- `ossec.conf.fragment.xml` — local Wazuh agent configuration fragment. It is not
-  a complete agent configuration and deliberately has no manager identity or credentials.
-- `iiot-sca.yml` — gateway-specific local SCA policy.
-- `iiot-audit.rules` — proposed auditd watches for existing sensitive configuration paths.
+```bash
+apt-cache madison wazuh-agent
+bash stack.sh monitoring-install 4.14.12-1
+```
 
-It does **not** install software, alter the firewall, modify an existing agent,
-load audit rules, run SCA commands, enable active response, restart services, or connect to Cloud.
-No secret contents or enrollment parameters are stored in this repository.
+Installation requires a fresh host without /var/ossec. It checks repository
+availability and installs the exact version, leaves the service stopped and
+disabled, then performs the same local setup. It never replaces an existing
+agent or attempts enrollment. Resolve a partial package installation first.
 
-## Monitoring scope
+```bash
+bash stack.sh monitoring-verify
+```
 
-- Syscollector: OS, packages, network interfaces, listening ports, processes,
-  users, groups and services. Future Cloud manager matches package inventory
-  against CVEs; the agent alone does not perform that correlation.
-- FIM: selected SSH, sudo, systemd, nftables, audit and IIoT configuration paths.
-  File contents/diffs are not requested by these entries. Review any overlapping
-  existing FIM policies before activation. Do not monitor Docker data volumes,
-  whole home directories, enrollment key files, or raw plant/phone data.
-- SCA: effective global SSH configuration, audit service status, existing IIoT
-  cloud guard/table and baseline OVS bridges (Pi). These are targeted
-  read-only checks, not proof of correct segmentation. Review SSH Match blocks,
-  test recovery access and run real allowed/denied flow tests separately.
-- Auditd: narrowly scoped writes and ownership/permission changes to configuration
-  files/directories present during staging; no global syscall capture.
-- Authentication: existing auth.log if present, otherwise filtered journald.
-- Gateway application: existing `runtime/security/events.jsonl` in the gateway checkout,
-  or an explicitly configured security-event path.
-- Optional network/container inputs are opt-in until their producers exist.
+This checks the deployed IDS profile and signatures, two capture targets,
+staged files, installed XML, and the logcollector, syscheck and modules
+configuration parsers. A stopped agent can pass the local configuration
+checks. An active agent must also hold the current EVE file open.
+A successful local check says nothing about remote event delivery.
 
-## Optional settings
+## After you enroll the Pi
 
-Set inventory variables or pass JSON extra vars. Do not set these before reviewing
-the corresponding logging configuration and Wazuh version compatibility.
+Configure the manager endpoint and enroll separately. Do not copy enrollment
+keys into the repository. Then run the following on the Pi.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| wazuh_checkout_root | derived | Actual gateway checkout on the Pi |
-| wazuh_fim_extra_paths | [] | Additional specific host config files/directories |
-| wazuh_iiot_events_log | empty | Explicit JSONL security events; otherwise derived from checkout |
-| wazuh_collect_suricata | false | Add Suricata EVE JSON collection and service check |
-| wazuh_suricata_eve_path | /var/log/iiot-suricata/eve.json | Host-local EVE path |
-| wazuh_collect_nftables | false | Filter kernel journal for the IIoT denial prefix |
-| wazuh_nftables_log_prefix | IIOT_DENY | Future firewall must emit the matching prefix with rate limiting |
-| wazuh_collect_docker_events | false | Add Docker listener module; needs compatible Python Docker SDK and reviewed API access |
-| wazuh_secure_mqtt_conf | empty | Optional host file for static secure MQTT SCA checks |
+```bash
+bash stack.sh monitoring-activate
+bash stack.sh monitoring-verify
+```
 
-Current guard rules do not yet emit the proposed denial prefix. Suricata EVE is produced by the [Pi-local IDS](../suricata/README.md). Enable staging with `-e wazuh_collect_suricata=true`; activate *only* EVE collection on an already enrolled agent using `ansible-playbook playbooks/suricata-up.yaml -K`. Docker listener needs independent setup/verification; on rootless Docker, do not
-assume the default host socket covers the user's daemon. Do not grant the Wazuh
-agent additional Docker socket access just to make monitoring work. Prefer a
-reviewed event export if needed. Scan container image packages in CI separately.
+Activation requires a nonempty local client.keys file. It starts the agent
+if necessary and enables startup after checking the EVE reader. Confirm
+agent connectivity, event ingestion and dashboard alerts on the manager.
+Do not duplicate the EVE source in a central policy.
 
-## Future activation with Wazuh Cloud
+## Scope and recovery
 
-1. Provision Cloud and use the provider's instructions/packages for the deployed
-   manager version, OS and CPU architecture. Enroll the Pi using
-   provider-generated enrollment settings stored outside Git (e.g. Ansible Vault).
-2. Review the rendered profile and compare its options with the deployed agent
-   version. Merge relevant sections into **existing** local ossec.conf after backing
-   it up, retaining the provider-generated identity, keys and transport settings.
-   Deduplicate existing localfile, syscollector and FIM settings. Do not replace
-   the complete configuration with the fragment.
-3. Keep the SCA YAML on the host and reference it via the local configuration.
-   Do not distribute these command checks remotely or enable remote commands.
-   Validate policy and configuration using the installed agent's version-specific
-   validation tools before restarting the agent.
-4. Install auditd if needed. Review the staged watches, ensure paths still exist,
-   merge without deleting existing rules, then load using the host's audit policy
-   management procedure during a maintenance window. Verify the audit key
-   `iiot_security_config` appears on the dashboard.
-5. Configure agent groups and manager-side rules separately. Test agent connection,
-   inventory/CVE findings, FIM metadata (not secret contents), SCA results and
-   actual auth, audit, gateway, firewall and Suricata events.
-6. Verify that losing Cloud connectivity never stops OT process control. Begin in
-   detection-only mode; do not make automated isolation of controllers or actuators
-   a default response.
-
-This role is a preparation layer, not a fully enrolled or hardened system.
-Runtime SCA checks, manager-side custom rules, alert correlation, anomaly-detection
-integration, secure profile enforcement and Cloud enrollment are future work.
-
-References: [Wazuh SCA](https://documentation.wazuh.com/current/user-manual/capabilities/sec-config-assessment/how-to-configure.html),
-[Syscollector](https://documentation.wazuh.com/current/user-manual/capabilities/system-inventory/index.html),
-[Docker monitoring](https://documentation.wazuh.com/current/user-manual/capabilities/container-security/monitoring-docker.html),
-[localfile](https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/localfile.html).
-
-To stage collection of gateway container compliance failures from the host
-journal, run `ansible-playbook playbooks/up.yaml -K -e wazuh_collect_container_policy=true`
-after enabling the [container hardening timer](../hardening/README.md). Review
-and merge the staged localfile section into the existing agent configuration.
-Use the manager's custom rules to turn the IIOT_CONTAINER_POLICY prefix into
-an alert. This does not enroll the agent or grant Docker socket access.
+- Suricata supplies alert-only JSON from /var/log/iiot-suricata/eve.json.
+  No raw packets or application payloads are exported by these rules.
+- Collect authentication, audit, gateway security events, rate-limited
+  Scenario 2 inet denials (IIOT_DENY) and host container compliance failures
+  (IIOT_CONTAINER_POLICY). Existing unfiltered journald input covers these
+  journal records. Otherwise the profile adds filtered inputs. Existing
+  event producers must be active. Reapply the secure network policy to
+  start emitting the new firewall prefix.
+- Keep package inventory enabled for later manager vulnerability correlation.
+  FIM covers selected host, gateway, firewall and sensor configuration paths.
+  Added entries disable content diffs. The local SCA policy checks SSH,
+  auditd, OVS, the gateway guard and Suricata. The agent gets no additional
+  Docker socket access. The existing hardening role owns active audit rules.
+- Ansible stages XML, SCA and proposed audit watches at
+  /etc/iiot-security/wazuh. For staging alone run the original up and verify
+  playbooks from wazuh/. The older suricata-up.yaml is an EVE-only option
+  for already running agents. The combined command recognizes that input.
+- The merger preserves existing client and unrelated XML, rejects conflicts,
+  refuses manual edits inside its marked blocks, creates a backup on changes
+  and restores the previous agent configuration
+  on validation or restart failure. Protect configuration backups like the
+  original. Inspect /var/ossec/logs/ossec.log locally on errors.
+- `bash stack.sh monitoring-remove` removes only the managed XML additions.
+  It retains the agent, credentials, staged files, existing log sources and
+  running IDS. To stop the IDS separately use its down playbook before
+  removing OVS bridges.

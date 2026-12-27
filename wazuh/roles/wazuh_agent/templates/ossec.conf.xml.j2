@@ -77,4 +77,13 @@
     <attempts>5</attempts>
   </wodle>
 {% endif %}
+{% if wazuh_collect_container_policy | bool %}
+  <localfile>
+    <location>journald</location>
+    <log_format>journald</log_format>
+    <filter field="SYSLOG_IDENTIFIER">^iiot-gateway-containers$</filter>
+    <filter field="MESSAGE">^IIOT_CONTAINER_POLICY:</filter>
+  </localfile>
+{% endif %}
 </ossec_config>
+

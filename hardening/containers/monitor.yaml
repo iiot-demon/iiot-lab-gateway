@@ -1,0 +1,35 @@
+- name: Create root-owned runtime monitor directory
+  ansible.builtin.file:
+    path: "/etc/{{ iiot_monitor_name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+- name: Install host-side monitor without exposing Docker API to any container
+  ansible.builtin.copy:
+    src: "{{ iiot_runtime_helper }}"
+    dest: "/etc/{{ iiot_monitor_name }}/runtime.py"
+    owner: root
+    group: root
+    mode: '0500'
+- name: Save expected workload policy (no key material)
+  ansible.builtin.copy:
+    content: "{{ iiot_plan.stdout }}"
+    dest: "/etc/{{ iiot_monitor_name }}/policy.json"
+    owner: root
+    group: root
+    mode: '0600'
+- name: Install bounded periodic runtime compliance check
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../containers/{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ iiot_monitor_name }}.{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [service, timer]
+- name: Enable the host-side monitoring timer
+  ansible.builtin.systemd_service:
+    name: "{{ iiot_monitor_name }}.timer"
+    enabled: true
+    state: started
+    daemon_reload: true

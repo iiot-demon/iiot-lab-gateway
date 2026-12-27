@@ -21,8 +21,7 @@ preflight() {
 }
 case "${1:-}" in
   preflight) preflight ;;
-  up) preflight; "${compose[@]}" up -d --build --wait --wait-timeout 120; "${compose[@]}" exec -T modbus-collector python modbus_collector.py --probe ;;
-  verify) preflight; "${compose[@]}" ps; "${compose[@]}" exec -T modbus-collector python modbus_collector.py --probe ;;
-  down) : "${IIOT_PKI_DIR:?Set bundle path}"; "${compose[@]}" down ;;
+  up|verify) exec ansible-playbook -i localhost, -c local "$root/hardening/playbooks/containers-$1.yaml" ;;
+  down) : "${IIOT_PKI_DIR:?Set bundle path}"; "${compose[@]}" down; if systemctl cat iiot-gateway-containers.timer >/dev/null 2>&1; then systemctl disable --now iiot-gateway-containers.timer; fi ;;
   *) echo "Usage: sudo env IIOT_PKI_DIR=/absolute/path bash secure/lifecycle.sh preflight|up|verify|down"; exit 2 ;;
 esac
